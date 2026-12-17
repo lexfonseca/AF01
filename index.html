@@ -102,6 +102,9 @@ main{padding:0 16px calc(110px + env(safe-area-inset-bottom))}
 .pan thead .link{min-height:44px;font-size:14px}
 .pan tr.tot th,.pan tr.tot td{font-weight:800}
 .pan td.neg{color:var(--r);font-weight:800}
+.prox .item.tot{border-top:2px solid var(--line)}
+.negt{color:var(--r)!important}
+.prox.negc{box-shadow:inset 0 0 0 2px var(--r)}
 .itb{background:none;border:0;padding:0;text-align:left;min-height:44px;color:inherit;font:inherit;cursor:pointer}
 .add{width:100%;min-height:48px;margin-top:12px;border:2px dashed var(--line);background:none;border-radius:12px;font-weight:700;color:var(--mut)}
 .empty{padding:16px 0;color:var(--mut);font-size:15px}
@@ -354,40 +357,64 @@ function linhas(k) {
  return {fixas, receitas, faturas, reservas, planejados, guard};
 }
 // Próximo pagamento: o dia da maior receita garantida em cada mês (pode mudar mês a mês).
+const mainRec = () => S.receitas.filter(r => r.garantida && !r.ate).sort((a, b) => b.valor - a.valor)[0];
+const dimK = kk => {const [y, m] = kk.split('-').map(Number); return new Date(y, m, 0).getDate();};
+const dataEm = (kk, dia) => {const [y, m] = kk.split('-').map(Number); return new Date(y, m - 1, Math.min(dia, dimK(kk)));};
+const diaPagEm = kk => {const mr = mainRec(); return Math.min(mr ? diaDe(mr, kk) : S.diaPag, dimK(kk));};
+const dia0 = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+// Próximo pagamento a partir de uma data: o dia da maior receita garantida em cada mês (pode mudar mês a mês).
 function proxPag(h) {
- const k = HK(), d = h.getDate();
- const main = S.receitas.filter(r => r.garantida && !r.ate).sort((a, b) => b.valor - a.valor)[0];
- const diaEm = kk => {const [y, m] = kk.split('-').map(Number); return Math.min(main ? diaDe(main, kk) : S.diaPag, new Date(y, m, 0).getDate());};
- const recebido = main && (M0(k).recebidas || {})[main.id];
- let kk = k, dia = diaEm(k);
- const hojeE = !!main && !recebido && dia === d && (!S.inicio || k >= S.inicio);
- if (recebido || d >= dia || (S.inicio && k < S.inicio)) {kk = addM(k, 1); dia = diaEm(kk);}
+ const k = mkey(h), d = h.getDate(), mr = mainRec();
+ const recebido = mr && (M0(k).recebidas || {})[mr.id];
+ let kk = k, dia = diaPagEm(k);
+ const hojeE = !!mr && !recebido && dia === d && (!S.inicio || k >= S.inicio) && k === HK();
+ if (recebido || d >= dia || (S.inicio && k < S.inicio)) {kk = addM(k, 1); dia = diaPagEm(kk);}
+ if (S.inicio && kk < S.inicio) {kk = S.inicio; dia = diaPagEm(kk);}
  if (hojeE) {kk = k; dia = d;}
- const [y, m] = kk.split('-').map(Number), p = new Date(y, m - 1, dia), h0 = new Date(h.getFullYear(), h.getMonth(), h.getDate());
- return {data: p, dias: Math.max(1, Math.round((p - h0) / 864e5)), hojeE};
+ const p = dataEm(kk, dia);
+ return {data: p, k: kk, dias: Math.max(1, Math.round((p - dia0(h)) / 864e5)), hojeE};
 }
-// Sobra de verdade agora = contas de uso + receitas garantidas do mês − contas não pagas − fatura do cartão − planejados − reservas a guardar.
+// Tudo que ainda vai entrar (+) ou sair (−), com data, mês a mês.
+function eventos(ate) {
+ const hk = HK(), h0 = dia0(HOJE()), ev = [];
+ for (let k = hk, n = 0; k <= ate && n < 30; k = addM(k, 1), n++) {
+  const L = linhas(k), base = k === hk ? h0 : dataEm(k, diaPagEm(k)), add = (t, n2, v, d) => ev.push({k, t, n: n2, v: r2(v), d});
+  L.receitas.filter(x => !x.feito && x.it.garantida && x.v > 0).forEach(x => add('rec', x.it.n, x.v, dataEm(k, x.dia)));
+  L.fixas.filter(x => !x.feito && x.v > 0).forEach(x => add('fix', x.it.n, -x.v, dataEm(k, x.dia)));
+  L.faturas.filter(x => !x.feito && x.v > 0).forEach(x => add('fat', 'Fatura ' + x.it.n, -x.v, dataEm(k, x.dia)));
+  L.reservas.filter(r => r.falta > 0).forEach(r => add('res', r.it.n, -r.falta, base));
+  S.planejados.filter(p => !p.feito && (p.mes === k || (k === hk && p.mes < hk))).forEach(p => add('pla', p.n, -p.valor, base));
+ }
+ return ev;
+}
+// Livre até o pagamento = contas de uso + o que entra antes do pagamento − o que vence antes do pagamento.
+// O que vence depois (como a fatura que vence após o salário) vai para "Próximo pagamento".
 function calc() {
- const h = HOJE(), k = HK(), L = linhas(k);
- const {uso: tem, fat: fatura} = totais(), guardado = r2(sum(S.contas.filter(c => !ehUso(c)).map(c => c.saldo)));
- const aPagar = r2(sum(L.fixas.filter(x => !x.feito).map(x => x.v)));
- const plan = r2(sum(S.planejados.filter(p => p.mes <= k && !p.feito).map(p => p.valor)));
- const reservar = r2(sum(L.reservas.map(r => r.falta)));
- const recPend = L.receitas.filter(x => !x.feito);
- const garantir = r2(sum(recPend.filter(x => x.it.garantida).map(x => x.v)));
- const possivel = r2(sum(recPend.filter(x => !x.it.garantida).map(x => x.v)));
- const comp = r2(aPagar + fatura + plan + reservar), livre = r2(tem + garantir - comp), P = proxPag(h);
- return {h, k, L, tem, guardado, aPagar, fatura, plan, reservar, recPend, garantir, possivel, comp, livre, P, porDia: livre / P.dias};
+ const h = HOJE(), k = HK(), L = linhas(k), P = proxPag(h), P2 = proxPag(new Date(P.data.getTime() + 864e5));
+ const {uso: tem, fat: faturaTotal} = totais(), guardado = r2(sum(S.contas.filter(c => !ehUso(c)).map(c => c.saldo)));
+ const ev = eventos(addM(P2.k, 1)), antes = ev.filter(e => e.d < P.data), prox = ev.filter(e => e.d >= P.data && e.d < P2.data);
+ const soma = (arr, t) => r2(-sum(arr.filter(e => e.t === t).map(e => e.v)));
+ const aPagar = soma(antes, 'fix'), fatura = soma(antes, 'fat'), plan = soma(antes, 'pla'), reservar = soma(antes, 'res'), garantir = r2(sum(antes.filter(e => e.t === 'rec').map(e => e.v)));
+ const possivel = r2(sum(L.receitas.filter(x => !x.feito && !x.it.garantida).map(x => x.v)));
+ const comp = r2(aPagar + fatura + plan + reservar), livre = r2(tem + garantir - comp);
+ const px = {entra: r2(sum(prox.filter(e => e.v > 0).map(e => e.v))), itens: prox.filter(e => e.v < 0).sort((a, b) => a.d - b.d), sobra: r2(sum(prox.map(e => e.v)))};
+ const ritmo = mediaReal();
+ return {h, k, L, tem, guardado, faturaTotal, aPagar, fatura, plan, reservar, garantir, possivel, comp, livre, P, P2, px, ritmo, porDia: livre / P.dias, antes};
 }
-// Previsão de um mês futuro: começa com a sobra do mês anterior, soma o que entra e tira o que sai.
+// Média real do dia a dia, a partir das conferências de domingo (últimos ~35 dias, mínimo 7 dias de dados).
+function mediaReal() {
+ const hist = (S.ultimaConf && S.ultimaConf.hist) || [], lim = Date.now() - 35 * 864e5, h = hist.filter(x => x.em >= lim);
+ const dias = sum(h.map(x => x.dias)); if (dias < 7) return null;
+ return r2(sum(h.map(x => x.gasto)) / dias);
+}
+// Previsão por mês (por vencimento): começa com o fim do mês atual, soma o que entra e tira o que sai.
 function projecoes(ate) {
- let saldo = calc().livre; const out = {};
- for (let k = addM(HK(), 1); k <= ate; k = addM(k, 1)) {
-  const L = linhas(k);
-  const ent = r2(sum(L.receitas.filter(x => x.it.garantida && !x.feito).map(x => x.v)));
-  const fat = r2(sum(L.faturas.filter(x => x.prev).map(x => x.v)));
-  const sai = r2(sum(L.fixas.filter(x => !x.feito).map(x => x.v)) + sum(L.reservas.map(r => r.falta)) + sum(L.planejados.filter(p => !p.feito).map(p => p.valor)) + fat);
-  out[k] = {inicio: saldo, ent, sai, fat, fim: r2(saldo + ent - sai)}; saldo = out[k].fim;
+ const hk = HK(), ev = eventos(ate), out = {};
+ let saldo = r2(totais().uso + sum(ev.filter(e => e.k === hk).map(e => e.v)));
+ out[hk] = {fim: saldo};
+ for (let k = addM(hk, 1); k <= ate; k = addM(k, 1)) {
+  const e = ev.filter(x => x.k === k), ent = r2(sum(e.filter(x => x.v > 0).map(x => x.v))), sai = r2(-sum(e.filter(x => x.v < 0).map(x => x.v))), fat = r2(-sum(e.filter(x => x.t === 'fat').map(x => x.v)));
+  out[k] = {inicio: saldo, ent, sai, fat, res: r2(ent - sai), porDia: r2((ent - sai) / dimK(k)), fim: r2(saldo + ent - sai)}; saldo = out[k].fim;
  }
  return out;
 }
@@ -717,7 +744,8 @@ function conferir() {
    S.ultimaConf.res = {gasto, dias};
    divisao = {nr: r2(Math.max(0, gConta) + Math.max(0, gCartao)), conta: r2(Math.max(0, gConta)), cred: r2(Math.max(0, gCartao)), reg};
   }
-  S.ultimaConf = {em: agora, uso: t.uso, fat: t.fat, fluxoUso: 0, fluxoFat: 0, res: S.ultimaConf?.res || null};
+  const hist = [...((u && u.hist) || []), ...(u && S.ultimaConf.res ? [{gasto: S.ultimaConf.res.gasto, dias: S.ultimaConf.res.dias, em: agora}] : [])].slice(-8);
+  S.ultimaConf = {em: agora, uso: t.uso, fat: t.fat, fluxoUso: 0, fluxoFat: 0, res: S.ultimaConf?.res || null, hist};
   if (!u) S.ultimaConf.res = null;
   commit();
   if (divisao && divisao.nr > 0.5) return dividirSemana(html, divisao);
@@ -787,34 +815,57 @@ const late = (dia, feito) => !feito && (VK < HK() || (VK === HK() && dia < HOJE(
 function vInicio() {
  const c = calc(), hk = HK();
  if (!S.contas.length) return `<section class="hero"><p>Cadastre suas contas em <b>Mais</b> para ver quanto sobra.</p></section>`;
- const salarioHoje = c.P.hojeE;
- const venc = [...c.L.fixas.filter(x => !x.feito && x.v > 0).map(x => ({n: x.it.n, dia: x.dia, v: x.v})), ...c.L.faturas.filter(x => !x.feito && x.v > 0).map(x => ({n: 'Fatura ' + x.it.n, dia: x.dia, v: x.v}))].sort((a, b) => a.dia - b.dia).slice(0, 4);
- const hd = c.h.getDate();
- const rows = [['Contas ainda não pagas', c.aPagar, 'r'], ['Fatura do cartão (já gasto)', c.fatura, 'o'], ['Planejados até este mês', c.plan, 'o'], ['Reservas a guardar este mês', c.reservar, 'g']].filter(r => r[1] > 0);
+ const hd = c.h.getDate(), h0 = dia0(c.h);
+ const venc = c.antes.filter(e => e.t === 'fix' || e.t === 'fat').sort((a, b) => a.d - b.d).slice(0, 5);
+ const rows = [['Contas que vencem antes', c.aPagar, 'r'], ['Fatura que vence antes', c.fatura, 'o'], ['Planejados', c.plan, 'o'], ['Reservas a guardar', c.reservar, 'g']].filter(r => r[1] > 0);
  const u = S.ultimaConf, diasConf = u ? Math.floor((Date.now() - u.em) / 864e5) : null;
  const prev = addM(hk, -1), mostraFech = hd <= 7 && S.inicio && prev >= S.inicio;
- const fch = mostraFech ? fechamento(prev) : null;
- const antes = S.inicio && hk < S.inicio;
+ const antesIni = S.inicio && hk < S.inicio;
+ const P6 = projecoes(addM(hk, 6)), neg = Object.keys(P6).find(k => k > hk && P6[k].fim < 0);
+ const quandoTxt = d => {const n = Math.round((dia0(d) - h0) / 864e5); return n < 0 ? 'venceu ' + dd(d) : n === 0 ? 'vence hoje' : 'vence ' + dd(d);};
+ const rit = c.ritmo, acaba = rit && c.livre > 0 ? Math.floor(c.livre / rit) : null;
+ const px = c.px, mr = mainRec();
  return `<div class="cols"><section><div class="hero">
-  <div class="lab">Sobra de verdade até o pagamento</div>
+  <div class="lab">Livre até o pagamento (${dd(c.P.data)})</div>
   <div class="big fit ${c.livre < 0 ? 'neg' : ''}">${brl(c.livre)}</div>
-  <div class="perday">${c.livre >= 0 ? `Dá para gastar <b>${brl(c.porDia)}</b> por dia até ${dd(c.P.data)} (${c.P.dias} ${c.P.dias === 1 ? 'dia' : 'dias'})` : `Faltam <b>${brl(-c.livre)}</b> para fechar as contas até ${dd(c.P.data)}`}</div>
-  ${antes ? `<div class="alert">O controle começa em ${mlabel(S.inicio)}. Até lá, a conta usa só seus saldos e a fatura do cartão.</div>` : ''}
-  ${(() => {const P = projecoes(addM(hk, 6)), neg = Object.keys(P).find(k => P[k].fim < 0); return neg && c.livre >= 0 ? `<div class="alert">Atenção: em ${mlabel(neg)} a sobra prevista fica negativa (${brl(P[neg].fim)}). <button class="link" data-panorama>Ver o Panorama</button></div>` : '';})()}
-  ${salarioHoje ? `<div class="alert">Hoje é dia de pagamento. Quando cair, toque em <b>Recebi</b>.</div>` : ''}
+  <div class="perday">${c.livre >= 0 ? `Dá para gastar <b>${brl(c.porDia)}</b> por dia (${c.P.dias} ${c.P.dias === 1 ? 'dia' : 'dias'})` : `Faltam <b>${brl(-c.livre)}</b> para pagar o que vence antes de ${dd(c.P.data)}`}</div>
+  ${!rit && u && u.res ? `<div class="extra">Última conferência (${new Date(u.em).toLocaleDateString('pt-BR')}): gastou ${brl(u.res.gasto)} em ${u.res.dias} ${u.res.dias === 1 ? 'dia' : 'dias'}.</div>` : ''}
+  ${rit ? `<div class="extra">Seu ritmo real: <b>${brl(rit)} por dia</b>${acaba !== null && acaba < c.P.dias ? ` · nesse ritmo, o dinheiro acaba em ${acaba} ${acaba === 1 ? 'dia' : 'dias'}, antes do pagamento.` : c.livre > 0 ? ' · dá para chegar até o pagamento.' : ''}</div>` : ''}
+  ${antesIni ? `<div class="alert">O controle começa em ${mlabel(S.inicio)}.</div>` : ''}
+  ${c.P.hojeE ? `<div class="alert">Hoje é dia de pagamento. Quando cair, toque em <b>Recebi</b>.</div>` : ''}
   ${diasConf !== null && diasConf >= 7 ? `<div class="alert">Faz ${diasConf} dias da última conferência. Toque em <b>Conferir saldos</b>.</div>` : ''}
-  <div class="split"><div class="t1">Você tem<b class="fit">${brl(c.tem)}</b></div><div class="t2">Comprometido<b class="fit">${brl(c.comp)}</b></div><div class="t3">A receber<b class="fit">${brl(c.garantir)}</b></div></div>
+  <div class="split"><div class="t1">Você tem<b class="fit">${brl(c.tem)}</b></div><div class="t2">Sai antes de ${dd(c.P.data)}<b class="fit">${brl(c.comp)}</b></div><div class="t3">Entra antes<b class="fit">${brl(c.garantir)}</b></div></div>
   ${c.possivel > 0 ? `<div class="extra">Se a renda possível entrar, sobra mais ${brl(c.possivel)}.</div>` : ''}
-  ${c.guardado ? `<div class="extra">Guardado (caixinhas e poupança, fora da sobra): <b>${brl(c.guardado)}</b></div>` : ''}
-  ${u && u.res ? `<div class="extra">Última conferência (${new Date(u.em).toLocaleDateString('pt-BR')}): gastou ${brl(u.res.gasto)} em ${u.res.dias} ${u.res.dias === 1 ? 'dia' : 'dias'}.</div>` : ''}
+  ${c.guardado ? `<div class="extra">Guardado (caixinhas e poupança, fora da conta): <b>${brl(c.guardado)}</b></div>` : ''}
   <div class="cta"><button class="btn" data-act="conferir">Conferir saldos</button><button class="btn alt" data-act="receber">Recebi</button><button class="btn alt" data-act="gastei">Gastei</button></div>
  </div>
- ${fch ? `<h2>Fechamento de ${mlabel(prev)}</h2><div class="card"><div class="item"><div class="nm">Recebido</div><span class="amt">${brl(fch.recebido)}</span></div><div class="item"><div class="nm">Pago (contas e faturas)</div><span class="amt">${brl(fch.pago)}</span></div><div class="item"><div class="nm">Guardado nas reservas</div><span class="amt">${brl(fch.guardado)}</span></div><div class="item"><div class="nm">Planejados feitos</div><span class="amt">${brl(fch.planejados)}</span></div></div><button class="add" data-mesgo="${prev}">Ver ${mlabel(prev)} completo</button>` : ''}
+ <h2>Próximo pagamento · ${dd(c.P.data)}</h2>
+ <div class="card prox ${px.sobra < 0 ? 'negc' : ''}">
+  <div class="item"><div class="nm"><b>${esc(mr ? mr.n : 'Pagamento')}</b>${px.entra !== (mr ? valorDe(mr, c.P.k) : 0) ? '<small>e outras receitas garantidas até ' + dd(c.P2.data) + '</small>' : ''}</div><span class="amt" style="color:var(--g)">+ ${brl(px.entra)}</span></div>
+  ${px.itens.map(e => `<div class="item"><div class="nm">${esc(e.n)}<small>${e.t === 'res' ? 'reserva' : e.t === 'pla' ? 'planejado' : quandoTxt(e.d)}</small></div><span class="amt">− ${brl(-e.v)}</span></div>`).join('')}
+  <div class="item tot"><div class="nm"><b>${px.sobra >= 0 ? 'Sobra' : 'Falta'} até ${dd(c.P2.data)}</b><small>${px.sobra >= 0 ? `dá ${brl(px.sobra / Math.max(1, Math.round((c.P2.data - c.P.data) / 864e5)))} por dia para o dia a dia` : 'o próximo pagamento não cobre tudo'}</small></div><span class="amt ${px.sobra < 0 ? 'negt' : ''}">${brl(Math.abs(px.sobra))}</span></div>
+ </div>
+ ${neg ? `<div class="alert">Atenção: em ${mlabel(neg)} a sobra prevista fica negativa (${brl(P6[neg].fim)}). <button class="link" data-panorama>Ver o Panorama</button></div>` : ''}
+ ${mostraFech ? fechHtml(prev) + `<button class="add" data-mesgo="${prev}">Ver ${mlabel(prev)} completo</button>` : ''}
  </section>
- <section><h2>O que está comprometido</h2>
- <div class="card">${rows.length ? rows.map(([n, v, k]) => `<div class="rowbar"><div class="lbl"><span>${n}</span><b>${brl(v)}</b></div><div class="bar"><i class="${k}" style="width:${Math.min(100, v / c.comp * 100)}%"></i></div></div>`).join('') : '<p class="empty">Nada comprometido. Tudo pago.</p>'}</div>
- <h2>Próximos vencimentos</h2>
- <div class="card">${venc.length ? venc.map(f => `<div class="item"><span class="dot" style="background:#e46a6a"></span><div class="nm">${esc(f.n)}<small class="${f.dia < hd ? 'late' : ''}">${f.dia < hd ? 'venceu dia ' + f.dia : f.dia === hd ? 'vence hoje' : 'vence dia ' + f.dia}</small></div><span class="amt">${brl(f.v)}</span></div>`).join('') : '<p class="empty">Nenhuma conta pendente este mês.</p>'}</div></section></div>`;
+ <section><h2>Sai antes do pagamento</h2>
+ <div class="card">${rows.length ? rows.map(([n, v, k]) => `<div class="rowbar"><div class="lbl"><span>${n}</span><b>${brl(v)}</b></div><div class="bar"><i class="${k}" style="width:${Math.min(100, v / c.comp * 100)}%"></i></div></div>`).join('') : '<p class="empty">Nada vence antes do pagamento.</p>'}</div>
+ <h2>Vencimentos até ${dd(c.P.data)}</h2>
+ <div class="card">${venc.length ? venc.map(e => `<div class="item"><span class="dot" style="background:#e46a6a"></span><div class="nm">${esc(e.n)}<small class="${e.d < h0 ? 'late' : ''}">${quandoTxt(e.d)}</small></div><span class="amt">${brl(-e.v)}</span></div>`).join('') : '<p class="empty">Nenhuma conta vence antes do pagamento.</p>'}</div></section></div>`;
+}
+// Fechamento: como o mês começou e terminou (saldo de abertura guardado automaticamente).
+function fechHtml(k) {
+ const f = fechamento(k), ab = (M0(k).abertura), prox = (M0(addM(k, 1)).abertura), atual = k === HK();
+ const fim = atual ? totais().uso : prox ? prox.uso : null;
+ const linha = (n, v, cls = '') => `<div class="item"><div class="nm">${n}</div><span class="amt ${cls}">${v}</span></div>`;
+ return `<h2>${atual ? 'Até agora em' : 'Fechamento de'} ${mlabel(k)}</h2><div class="card">
+  ${ab ? linha('Começou com (contas de uso)', brl(ab.uso)) : ''}
+  ${linha('Recebido', brl(f.recebido))}${linha('Pago (contas e faturas)', brl(f.pago))}${linha('Guardado nas reservas', brl(f.guardado))}${linha('Planejados feitos', brl(f.planejados))}
+  ${fim !== null && ab ? linha(atual ? 'Tem agora' : 'Terminou com', brl(fim)) : ''}
+  ${!atual && fim !== null && ab && ab.prev != null ? linha('Previsto sem o dia a dia', brl(ab.prev)) + linha('Diferença (dia a dia e imprevistos)', brl(fim - ab.prev), fim - ab.prev < 0 ? 'negt' : '') : ''}
+  ${ab && ab.pat != null ? linha('Patrimônio no início (contas + guardado − cartão)', brl(ab.pat)) : ''}
+  ${!ab ? '<p class="muted" style="padding:8px 0">O saldo de abertura passa a ser guardado automaticamente no início de cada mês.</p>' : ''}
+ </div>`;
 }
 function rowItem(kind, x, chkAttr, labelOn, labelOff, sub, extra = '') {
  return `<div class="item">${x.prev ? '<span class="chk" aria-hidden="true"><i style="border-style:dashed"></i></span>' : chk(x.feito, chkAttr, (x.feito ? labelOn : labelOff) + ' ' + x.it.n)}<button class="nm itb" data-item="${kind}:${x.it.id}">${esc(kind === 'cartoes' ? 'Fatura ' + x.it.n : x.it.n)}<small class="${late(x.dia, x.feito) && x.v > 0 ? 'late' : ''}">${sub}</small></button>${extra}<span class="amt">${x.v === 0 && !x.feito ? 'não tem' : brl(x.v)}</span></div>`;
@@ -833,14 +884,18 @@ function vPanorama() {
  const hk = HK(), ini = (() => {let a = addM(hk, -3); return a < minMes() ? minMes() : a;})(), fim = addM(hk < minMes() ? minMes() : hk, 11), P = projecoes(fim), c = calc();
  const ks = []; for (let k = ini; k <= fim; k = addM(k, 1)) ks.push(k);
  const cols = ks.map(colPan), cell = (v, neg) => `<td class="${neg && v < 0 ? 'neg' : ''}">${v ? brl(v).replace('R$', '').trim() : '—'}</td>`;
- const sobra = k => k < hk ? null : k === hk ? c.livre : P[k].fim;
+ const sobra = k => k < hk ? null : P[k] ? P[k].fim : null, rit = mediaReal();
+ let acc = P[hk] ? P[hk].fim - (rit || 0) * (dimK(hk) - HOJE().getDate() + 1) : 0; const ritmo = {}; for (const k of ks) if (k > hk && P[k]) {acc = r2(acc + P[k].res - (rit || 0) * dimK(k)); ritmo[k] = acc;} else if (k === hk) ritmo[k] = r2(acc);
  const lin = (n, key, cls = '') => `<tr class="${cls}"><th>${n}</th>${cols.map(x => cell(x[key], key === 'resultado')).join('')}</tr>`;
  return `<p class="muted">Meses que passaram mostram o realizado. Os próximos mostram o previsto. Toque num mês para abrir.</p>
  <div class="pan"><table><thead><tr><th></th>${ks.map(k => `<th><button class="link" data-mesgo="${k}">${cap(MESES[+k.slice(5) - 1]).slice(0, 3)}/${k.slice(2, 4)}</button><small>${k < hk ? 'fechado' : k === hk ? 'atual' : 'previsto'}</small></th>`).join('')}</tr></thead><tbody>
  ${lin('Receitas', 'rec', 'tg')}${lin('Contas fixas', 'fix')}${lin('Faturas do cartão', 'fat')}${lin('Reservas', 'res')}${lin('Planejados', 'pla')}${lin('Resultado do mês', 'resultado', 'tot')}
+ <tr><th>Dá por dia (dia a dia)</th>${ks.map(k => k > hk && P[k] ? cell(P[k].porDia, true) : '<td>—</td>').join('')}</tr>
  <tr class="tot"><th>Sobra acumulada</th>${ks.map(k => {const v = sobra(k); return v === null ? '<td>—</td>' : cell(v, true);}).join('')}</tr>
+ ${rit ? `<tr class="tot"><th>No seu ritmo (${brl(rit)}/dia)</th>${ks.map(k => k < hk ? '<td>—</td>' : cell(ritmo[k], true)).join('')}</tr>` : ''}
+ <tr><th>Patrimônio no início</th>${ks.map(k => {const ab = M0(k).abertura; return ab && ab.pat != null ? cell(ab.pat, true) : '<td>—</td>';}).join('')}</tr>
  </tbody></table></div>
- <p class="muted">Sobra acumulada: o que sobra de hoje até o fim de cada mês, já descontando a fatura atual do cartão.</p>`;
+ <p class="muted">Sobra acumulada: o que sobra no fim de cada mês sem contar o dia a dia. "Dá por dia" é o resultado do mês dividido pelos dias.${rit ? ' "No seu ritmo" desconta o seu gasto real médio por dia.' : ' Depois de algumas conferências, aparece a linha "No seu ritmo", com o seu gasto real.'}</p>`;
 }
 function resumoGastos(k) {
  const G = M0(k).gastos || [], cat = {}, forma = {credito: 0, debito: 0, pix: 0, dinheiro: 0};
@@ -873,8 +928,9 @@ function vMes1() {
  const k = VK, L = linhas(k), hk = HK();
  const pendF = L.fixas.filter(x => !x.feito), prev = r2(sum(L.fixas.map(x => x.v)) + sum(L.faturas.map(x => x.v))), pago = r2(sum(L.fixas.filter(x => x.feito).map(x => x.v)) + sum(L.faturas.filter(x => x.feito).map(x => x.v)));
  let resumo;
- if (k > hk) {const p = projecao(k); resumo = `<div class="kpi"><div class="k2">Entra (garantido)<b class="fit">${brl(p.ent)}</b></div><div class="k3">Sai (contas, faturas, reservas, planejados)<b class="fit">${brl(p.sai)}</b></div><div>Vem do mês anterior<b class="fit">${brl(p.inicio)}</b></div><div class="${p.fim < 0 ? 'k3' : 'k2'}">Sobra prevista no fim<b class="fit">${brl(p.fim)}</b></div></div>${S.cartoes.length && !p.fat ? '<p class="muted">Nenhuma fatura prevista para este mês. Informe as próximas faturas na aba Cartões.</p>' : ''}`;}
- else if (k < hk) {const f = fechamento(k); resumo = `<div class="kpi"><div class="k2">Recebido<b class="fit">${brl(f.recebido)}</b></div><div class="k3">Pago<b class="fit">${brl(f.pago)}</b></div><div>Guardado<b class="fit">${brl(f.guardado)}</b></div><div>Planejados feitos<b class="fit">${brl(f.planejados)}</b></div></div>`;}
+ if (k > hk) {const p = projecao(k), rit = mediaReal(), dias = dimK(k); resumo = `<div class="kpi"><div class="k2">Entra (garantido)<b class="fit">${brl(p.ent)}</b></div><div class="k3">Sai (contas, faturas, reservas, planejados)<b class="fit">${brl(p.sai)}</b></div><div class="${p.res < 0 ? 'k3' : ''}">Resultado do mês<b class="fit">${brl(p.res)}</b></div><div class="${p.fim < 0 ? 'k3' : 'k2'}">Sobra acumulada no fim<b class="fit">${brl(p.fim)}</b></div></div>
+ <div class="alert" style="background:var(--card)">${p.res > 0 ? `O mês deixa <b>${brl(p.res)}</b> para o dia a dia: <b>${brl(p.porDia)} por dia</b> em ${dias} dias.` : `As contas do mês passam do que entra em <b>${brl(-p.res)}</b>. Não sobra nada para o dia a dia sem usar o que vem de antes.`}${rit ? `<br>No seu ritmo real (${brl(rit)} por dia ≈ ${brl(rit * dias)} no mês), ${p.res - rit * dias >= 0 ? `sobram ${brl(p.res - rit * dias)}` : `<b style="color:var(--r)">faltam ${brl(rit * dias - p.res)}</b>`}.` : '<br><small class="muted">Depois de algumas conferências de domingo, o app compara com o seu ritmo real.</small>'}</div>${S.cartoes.length && !p.fat ? '<p class="muted">Nenhuma fatura prevista para este mês. Informe as próximas faturas na aba Cartões.</p>' : ''}`;}
+ else if (k < hk) resumo = fechHtml(k);
  else {const pct = prev ? pago / prev * 100 : 0; resumo = `<div class="kpi"><div>Contas e faturas<b class="fit">${brl(prev)}</b></div><div class="k2">Pago<b class="fit">${brl(pago)}</b></div><div class="k3">Falta pagar<b class="fit">${brl(prev - pago)}</b></div><div class="k2">Concluído<b>${pct.toFixed(0)}%</b><div class="bar"><i style="width:${pct}%"></i></div></div></div>`;}
  const fx = L.fixas.map(x => rowItem('fixas', x, `data-pagar="${x.it.id}"`, 'Desfazer pagamento de', 'Pagar', x.feito ? 'paga · ' + esc(nomeFonte(x.feito.conta)) : quando(x.dia, false, 'vence'))).join('');
  const rc = L.receitas.map(x => rowItem('receitas', x, `data-receber="${x.it.id}"`, 'Desfazer recebimento de', 'Marcar recebida', x.feito ? 'recebida · ' + esc(nomeFonte(x.feito.conta)) : quando(x.dia, false, 'cai'), `<span class="tag ${x.it.garantida ? 'g' : ''}">${x.it.garantida ? 'Garantida' : 'Possível'}</span>`)).join('');
@@ -949,11 +1005,19 @@ const VIEWS = {inicio: vInicio, mes: vMes, cartoes: vCartoes, reservas: vReserva
 function fit() {
  document.querySelectorAll('.fit').forEach(e => {e.style.fontSize = ''; let s = parseFloat(getComputedStyle(e).fontSize); while (e.scrollWidth > e.clientWidth && s > 12) {s -= 1; e.style.fontSize = s + 'px';}});
 }
+// Saldo de abertura: na primeira vez que o app abre num mês, guarda a foto dos saldos.
+function abrirMes() {
+ const hk = HK(); if (!S.onboard || (S.inicio && hk < S.inicio) || M0(hk).abertura) return;
+ const t = totais(), g = r2(sum(S.contas.filter(c => !ehUso(c)).map(c => c.saldo))), P = projecoes(hk);
+ mes(hk).abertura = {uso: t.uso, guardado: g, fat: t.fat, pat: r2(t.uso + g - t.fat), prev: P[hk].fim, em: Date.now()};
+ Store.save();
+}
 function render() {
  if (!USER) return;
  if (!S.onboard) {showOnly('ob'); renderOb(); return;}
  showOnly('app');
  if (!VK || VK < minMes()) VK = HK() < minMes() ? minMes() : HK();
+ abrirMes();
  $('mes').textContent = mlabel(HK());
  $('view').innerHTML = VIEWS[tab]();
  $('tabs').innerHTML = `<span class="side">AF 01</span>` + TABS.map(([k, l, i]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}" ${tab === k ? 'aria-current="page"' : ''}>${svg(i)}${l}</button>`).join('');
