@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AF 01</title>
+<meta name="theme-color" content="#1e5631">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="AF 01">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{color-scheme:light;--bg:#eef2ea;--card:#fff;--ink:#16201a;--mut:#5b695e;--line:#dde4d9;--g:#1e5631;--gbtn:#1e5631;--gbg:#e1f2da;--lime:#8fe35b;--r:#c23b3b;--rbg:#fde2df;--o:#c4621a;--obg:#fdeadb;--k1:#f2f4ec;--top:#1e5631;--shadow:0 2px 10px #0001}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1410;--card:#19211a;--ink:#e7eee5;--mut:#9caf9f;--line:#2a342b;--g:#74d08b;--gbtn:#2f7a45;--gbg:#1c3220;--r:#ff8a80;--rbg:#3a1e1d;--o:#ffab6b;--obg:#3a2a1b;--k1:#232a24;--top:#163d23;--shadow:none}}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",Roboto,"Segoe UI",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--o);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+h2{font-size:19px;margin:24px 0 10px}
+.muted{color:var(--mut);font-size:14px}
+.wrap{max-width:560px;margin:0 auto}
+
+/* topo */
+.top{background:var(--top);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 24px}
+.top .wrap{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.brand{font-weight:900;letter-spacing:.5px;font-size:17px;white-space:nowrap}
+.month{background:var(--lime);color:#14300f;font-weight:700;font-size:13px;padding:4px 10px;border-radius:999px;white-space:nowrap}
+.sync{font-size:12px;opacity:.85;order:9;width:100%;margin-top:-4px}
+.mel{margin-left:auto;border:1.5px solid #ffffff66;background:none;color:#fff;border-radius:999px;min-height:44px;padding:6px 12px;font-size:14px;font-weight:700;display:flex;gap:6px;align-items:center}
+.mel svg{width:16px;height:16px;flex:none}
+main{padding:0 16px calc(110px + env(safe-area-inset-bottom))}
+
+/* cartões e listas */
+.hero{background:var(--card);border-radius:18px;padding:18px;margin-top:-12px;box-shadow:var(--shadow)}
+.hero .lab{color:var(--mut);font-size:14px}
+.big{font-size:44px;font-weight:900;line-height:1.05;margin:6px 0 4px;color:var(--g)}
+.big.neg{color:var(--r)}
+.fit{display:block;white-space:nowrap;overflow:hidden}
+.perday{font-size:15px}
+.perday b{font-size:20px}
+.split{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:16px}
+.split>div{border-radius:12px;padding:10px;font-size:13px}
+.split b{font-size:16px;margin-top:2px}
+.t1{background:var(--gbg)}.t2{background:var(--rbg)}.t3{background:var(--k1)}
+.extra{margin-top:12px;font-size:14px;color:var(--mut)}
+.alert{background:var(--obg);border-radius:12px;padding:10px 12px;margin-top:12px;font-size:14px}
+.cta{display:flex;gap:10px;margin-top:16px}
+.btn{flex:1;min-height:48px;border:0;border-radius:12px;background:var(--gbtn);color:#fff;font-weight:700;padding:10px 14px}
+.btn.alt{background:var(--card);color:var(--ink);border:1.5px solid var(--line)}
+.btn.danger{background:var(--card);color:var(--r);border:1.5px solid var(--r)}
+.btn.wide{width:100%;flex:none;display:block}
+.card{background:var(--card);border-radius:14px;padding:4px 14px}
+.item{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);min-height:56px}
+.item:last-child{border:0}
+.item .nm{flex:1;overflow-wrap:anywhere}
+.item small{display:block;color:var(--mut);font-size:13px}
+.item small.late{color:var(--r);font-weight:700}
+.amt{font-weight:700;white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.chk{width:44px;height:44px;margin:-4px -6px -4px -8px;border:0;background:none;flex:none;display:grid;place-items:center;padding:0}
+.chk i{width:28px;height:28px;border-radius:8px;border:2px solid var(--line);display:grid;place-items:center}
+.chk.on i{background:var(--gbtn);border-color:var(--gbtn);color:#fff}
+.chk svg{width:16px;height:16px}
+.edit{border:0;background:none;color:var(--g);font-weight:700;min-height:44px;min-width:48px;padding:0 6px}
+.band{color:#fff;font-weight:700;font-size:13px;padding:8px 14px;border-radius:10px;margin:22px 0 8px;text-align:center;letter-spacing:.3px}
+.bg-g{background:#1e5631}.bg-r{background:#b83a3a}.bg-o{background:#b85a17}
+.kpi{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.kpi>div{border-radius:12px;padding:12px;font-size:13px;background:var(--k1)}
+.kpi b{font-size:20px;margin-top:2px;display:block}
+.split b{display:block}
+.kpi .k2{background:var(--gbg)}.kpi .k3{background:var(--rbg)}
+.bar{height:10px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:#3f9a59;border-radius:99px}
+.bar i.r{background:#e46a6a}.bar i.o{background:#f0904a}
+.rowbar{margin:12px 0}
+.rowbar .lbl{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.tag{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--obg);color:var(--o);font-weight:700;white-space:nowrap}
+.tag.g{background:var(--gbg);color:var(--g)}
+.add{width:100%;min-height:48px;margin-top:12px;border:2px dashed var(--line);background:none;border-radius:12px;font-weight:700;color:var(--mut)}
+.empty{padding:16px 0;color:var(--mut);font-size:15px}
+
+/* abas */
+.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+.tabs>div{display:flex;width:100%;max-width:560px}
+.tabs button{flex:1;border:0;background:none;padding:8px 2px 10px;font-size:12px;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:3px;min-height:56px}
+.tabs button.on{color:var(--g);font-weight:700}
+.tabs svg{width:22px;height:22px}
+
+/* painel deslizante */
+.sheet{position:fixed;inset:0;background:#0007;display:flex;align-items:flex-end;justify-content:center;z-index:9}
+.panel{background:var(--bg);width:100%;max-width:560px;max-height:92vh;max-height:92dvh;overflow:auto;overscroll-behavior:contain;border-radius:20px 20px 0 0;padding:18px 16px calc(24px + env(safe-area-inset-bottom))}
+.panel h3{margin:0 0 4px;font-size:22px;padding-right:48px}
+.close{float:right;border:0;background:var(--card);border-radius:99px;width:44px;height:44px;font-size:22px;margin:-6px -4px 0 0}
+label{display:block;font-size:14px;color:var(--mut);margin:14px 0 6px}
+input,textarea,select{width:100%;font-size:16px;padding:12px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);min-height:48px}
+input[aria-invalid=true],select[aria-invalid=true]{border-color:var(--r)}
+textarea{min-height:110px;resize:vertical}
+.err{color:var(--r);font-size:14px;font-weight:700;margin-top:6px}
+.err:empty{display:none}
+.result{background:var(--card);border-radius:14px;padding:14px;margin-top:14px}
+.note{border-bottom:1px solid var(--line);padding:10px 0;font-size:15px;overflow-wrap:anywhere}
+.note small{display:block;color:var(--mut);font-size:12px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));background:#16201a;color:#fff;padding:12px 16px;border-radius:12px;font-size:15px;z-index:20;max-width:calc(100% - 32px);box-shadow:0 4px 14px #0004}
+.toast:empty{display:none}
+
+/* entrada e primeiro acesso */
+.auth{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;justify-content:center;padding:calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom))}
+.auth .wrap{width:100%;max-width:420px}
+.logo{width:64px;height:64px;border-radius:16px;background:var(--gbtn);color:#fff;font-weight:900;display:grid;place-items:center;font-size:22px;margin-bottom:16px}
+.auth h1,.ob h1{font-size:28px;margin:0 0 6px;line-height:1.15}
+.gbtn{display:flex;align-items:center;justify-content:center;gap:10px}
+.or{display:flex;align-items:center;gap:10px;color:var(--mut);font-size:14px;margin:18px 0 4px}
+.or:before,.or:after{content:"";flex:1;height:1px;background:var(--line)}
+.link{border:0;background:none;color:var(--g);font-weight:700;min-height:44px;padding:0;text-decoration:underline}
+.ob{padding:calc(20px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom))}
+.steps{display:flex;gap:6px;margin:0 0 18px}
+.steps i{flex:1;height:6px;border-radius:9px;background:var(--line)}
+.steps i.on{background:var(--gbtn)}
+.boot{min-height:100vh;display:grid;place-items:center;color:var(--mut)}
+
+/* computador */
+.tabs .side{display:none}
+@media (min-width:900px){
+ body.in{padding-left:230px}
+ .top{padding-top:18px}
+ .top .brand{display:none}
+ .sync{order:0;width:auto;margin:0 0 0 auto}
+ .mel{margin-left:0}
+ .wrap{max-width:1040px}
+ main{padding:0 32px 48px}
+ .tabs{top:0;bottom:0;right:auto;width:230px;border-top:0;border-right:1px solid var(--line);padding:24px 12px;display:block}
+ .tabs>div{flex-direction:column;gap:4px}
+ .tabs .side{display:block;font-weight:900;font-size:18px;color:var(--g);padding:0 12px 18px}
+ .tabs button{flex:none;flex-direction:row;justify-content:flex-start;gap:12px;font-size:15px;padding:10px 12px;min-height:48px;border-radius:10px}
+ .tabs button.on{background:var(--gbg)}
+ .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+ .cols>section>h2:first-child{margin-top:12px}
+ .sheet{align-items:center}
+ .panel{border-radius:20px;max-height:86vh;padding-bottom:24px}
+ .toast{bottom:24px}
+ button:hover{filter:brightness(.96)}
+}
+</style>
+</head>
+<body>
+<div class="boot" id="boot">Carregando…</div>
+
+<section class="auth" id="auth" hidden></section>
+<section class="ob" id="ob" hidden></section>
+
+<div id="app" hidden>
+ <header class="top"><div class="wrap"><span class="brand">AF 01</span><span class="month" id="mes"></span><span class="sync" id="sync"></span><button class="mel" data-act="melhoria" aria-label="Anotar oportunidade de melhoria"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Melhoria</button></div></header>
+ <main class="wrap" id="view"></main>
+ <nav class="tabs" aria-label="Telas"><div id="tabs"></div></nav>
+</div>
+
+<div class="sheet" id="sheet" hidden><div class="panel" id="panel" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script type="module">
+// ================= CONFIGURAÇÃO =================
+// Cole aqui o bloco firebaseConfig do projeto AF01 (não é senha).
+const FB_CONFIG = {
+  apiKey: "AIzaSyBVb9UAxmXGI9Z4dfDayu4BYpXhkAPJtzg",
+  authDomain: "af-01-4ca8c.firebaseapp.com",
+  projectId: "af-01-4ca8c",
+  storageBucket: "af-01-4ca8c.firebasestorage.app",
+  messagingSenderId: "552270832346",
+  appId: "1:552270832346:web:9cf5bdcbb367ab76b33be3"
+};
+const SDK = '11.0.2';
+// =================================================
+
+const qs = new URLSearchParams(location.search);
+const DEMO = !FB_CONFIG || qs.has('demo');
+const $ = id => document.getElementById(id);
+const brl = n => (Number(n) || 0).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const sum = a => a.reduce((s, x) => s + (Number(x) || 0), 0);
+const r2 = v => Math.round(v * 100) / 100;
+const num = v => {let s = String(v ?? '').trim().replace(/[^\d.,-]/g, ''); const neg = s.startsWith('-'); s = s.replace(/-/g, '');
+ if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); else if (!/^\d*\.\d{1,2}$/.test(s)) s = s.replace(/\./g, '');
+ const n = parseFloat(s); return isNaN(n) ? NaN : (neg ? -n : n);};
+const fmt = v => (Number(v) || 0).toFixed(2).replace('.', ',');
+const newId = () => Math.random().toString(36).slice(2, 10);
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const mkey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+const mlabel = k => {const [y, m] = k.split('-'); return cap(MESES[+m - 1]) + ' ' + y;};
+const HOJE = () => (DEMO && qs.get('hoje')) ? new Date(qs.get('hoje') + 'T12:00') : new Date();
+const dd = d => String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0');
+
+const ic = {
+ home: '<path d="M3 11 12 3l9 8v10h-6v-6H9v6H3Z"/>',
+ list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+ card: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>',
+ plan: '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>',
+ more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
+ ok: '<path d="M5 12l5 5 9-10"/>'};
+const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ic[k]}</svg>`;
+
+// ================= DADOS =================
+const blank = () => ({v: 1, diaPag: 1, contas: [], cartoes: [], fixas: [], receitas: [], planejados: [], meses: {}, melhorias: [], onboard: false});
+const norm = d => {const b = blank(); for (const k in b) if (d && d[k] !== undefined) b[k] = d[k]; return b;};
+let S = blank(), USER = null, tab = 'inicio';
+const mes = k => (S.meses[k] ||= {pagos: {}, recebidas: {}, faturas: {}, outros: []});
+
+// ================= ARMAZENAMENTO =================
+// Modo demonstração: guarda só neste aparelho. Modo real: Firebase (login + Firestore).
+const Store = {
+ fb: null, unsub: null, timer: null, dirty: false,
+ async init() {
+  if (DEMO) return;
+  const base = `https://www.gstatic.com/firebasejs/${SDK}/`;
+  const [app, A, F] = await Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js')]);
+  const a = app.initializeApp(FB_CONFIG);
+  const auth = A.getAuth(a); auth.languageCode = 'pt';
+  let db;
+  try {db = F.initializeFirestore(a, {localCache: F.persistentLocalCache({tabManager: F.persistentMultipleTabManager()})});}
+  catch (e) {db = F.getFirestore(a);}
+  this.fb = {A, F, auth, db};
+ },
+ onAuth(cb) {
+  if (DEMO) {let u = null; try {u = JSON.parse(localStorage.getItem('af01-demo-user'));} catch (e) {} cb(u); return;}
+  this.fb.A.onAuthStateChanged(this.fb.auth, cb);
+ },
+ async google() {const {A, auth} = this.fb; await A.signInWithPopup(auth, new A.GoogleAuthProvider());},
+ async entrar(email, senha) {const {A, auth} = this.fb; await A.signInWithEmailAndPassword(auth, email, senha);},
+ async criar(email, senha) {const {A, auth} = this.fb; await A.createUserWithEmailAndPassword(auth, email, senha);},
+ async esqueci(email) {const {A, auth} = this.fb; await A.sendPasswordResetEmail(auth, email);},
+ async sair() {
+  this.unsub && this.unsub(); this.unsub = null;
+  if (DEMO) {try {localStorage.removeItem('af01-demo-user');} catch (e) {} location.reload(); return;}
+  await this.fb.A.signOut(this.fb.auth);
+ },
+ demoLogin() {const u = {uid: 'demo', email: 'demonstração'}; try {localStorage.setItem('af01-demo-user', JSON.stringify(u));} catch (e) {} return u;},
+ listen(uid, cb) {
+  if (DEMO) {let d = null; try {d = JSON.parse(localStorage.getItem('af01-demo-' + uid));} catch (e) {} cb(d); return;}
+  const {F, db} = this.fb;
+  this.unsub = F.onSnapshot(F.doc(db, 'users', uid), snap => {
+   if (snap.metadata.hasPendingWrites || this.dirty) return;
+   cb(snap.exists() ? snap.data() : null);
+  }, err => {toast('Não foi possível ler seus dados. Tente sair e entrar de novo.'); console.error(err);});
+ },
+ save(now) {
+  setSync('salvando…'); this.dirty = true;
+  clearTimeout(this.timer); this.timer2 = true;
+  if (now) this.flush(); else this.timer = setTimeout(() => this.flush(), 400);
+ },
+ async flush() {
+  if (!this.timer2 || !USER) return;
+  clearTimeout(this.timer); this.timer2 = false;
+  const data = JSON.parse(JSON.stringify({...S, atualizado: null}));
+  if (DEMO) {try {data.atualizado = Date.now(); localStorage.setItem('af01-demo-' + USER.uid, JSON.stringify(data)); setSync('salvo');} catch (e) {setSync('não salvou');} this.dirty = false; return;}
+  const {F, db} = this.fb;
+  data.atualizado = F.serverTimestamp();
+  if (!navigator.onLine) setSync('sem internet · salva ao voltar');
+  try {await F.setDoc(F.doc(db, 'users', USER.uid), data); if (!this.timer2) this.dirty = false; setSync('salvo');}
+  catch (e) {setSync('não salvou'); toast('Não foi possível salvar. Confira a internet.'); console.error(e);}
+ }
+};
+addEventListener('pagehide', () => Store.flush());
+document.addEventListener('visibilitychange', () => {if (document.visibilityState === 'hidden') Store.flush();});
+const setSync = t => {const e = $('sync'); if (e) e.textContent = t;};
+addEventListener('online', () => setSync('salvo'));
+addEventListener('offline', () => setSync('sem internet'));
+const commit = () => {render(); Store.save();};
+
+// ================= CÁLCULOS (olhar de contador) =================
+function proxPag(h) {
+ const dim = (y, m) => new Date(y, m + 1, 0).getDate();
+ let y = h.getFullYear(), m = h.getMonth(), day = Math.min(S.diaPag, dim(y, m));
+ const hojeE = h.getDate() === day;
+ if (h.getDate() >= day) {m++; if (m > 11) {m = 0; y++;} day = Math.min(S.diaPag, dim(y, m));}
+ const p = new Date(y, m, day), h0 = new Date(h.getFullYear(), h.getMonth(), h.getDate());
+ return {data: p, dias: Math.max(1, Math.round((p - h0) / 864e5)), hojeE};
+}
+function calc() {
+ const h = HOJE(), k = mkey(h), M = S.meses[k] || {}, pg = M.pagos || {}, rc = M.recebidas || {}, fp = M.faturas || {};
+ const tem = sum(S.contas.map(c => c.saldo));
+ const pend = S.fixas.filter(f => !pg[f.id]);
+ const aPagar = sum(pend.map(f => f.valor));
+ const fatura = sum(S.cartoes.map(c => c.fatura));
+ const plan = sum(S.planejados.filter(p => p.mes <= k && !p.feito).map(p => p.valor));
+ const recPend = S.receitas.filter(r => !rc[r.id]);
+ const garantir = sum(recPend.filter(r => r.garantida).map(r => r.valor));
+ const possivel = sum(recPend.filter(r => !r.garantida).map(r => r.valor));
+ const comp = aPagar + fatura + plan, livre = r2(tem + garantir - comp), P = proxPag(h);
+ return {h, k, M, pg, rc, fp, tem, pend, aPagar, fatura, plan, recPend, garantir, possivel, comp, livre, P, porDia: livre / P.dias};
+}
+
+// ================= FORMULÁRIOS =================
+// Tipos: text, money, day, sel, month, fonte (conta ou cartão)
+function mesesOpts(sel) {const h = HOJE(); let o = ''; for (let i = 0; i < 12; i++) {const k = mkey(new Date(h.getFullYear(), h.getMonth() + i, 1)); o += `<option value="${k}" ${k === sel ? 'selected' : ''}>${mlabel(k)}</option>`;} return o;}
+function fieldHtml(f, val) {
+ const [k, l, t, o = {}] = f, id = 'f_' + k;
+ let inp;
+ if (t === 'money') inp = `<input id="${id}" name="${k}" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${val === undefined || val === '' ? '' : fmt(val)}">`;
+ else if (t === 'day') inp = `<input id="${id}" name="${k}" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="1 a 31" value="${val ?? ''}">`;
+ else if (t === 'sel') inp = `<select id="${id}" name="${k}">${o.opts.map(([v, lb]) => `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(lb)}</option>`).join('')}</select>`;
+ else if (t === 'month') inp = `<select id="${id}" name="${k}">${mesesOpts(val)}</select>`;
+ else if (t === 'fonte') inp = `<select id="${id}" name="${k}">${S.contas.map(c => `<option value="c:${c.id}" ${val === 'c:' + c.id ? 'selected' : ''}>${esc(c.n)}</option>`).join('')}${o.cartao ? S.cartoes.map(c => `<option value="k:${c.id}" ${val === 'k:' + c.id ? 'selected' : ''}>Cartão ${esc(c.n)}</option>`).join('') : ''}</select>`;
+ else inp = `<input id="${id}" name="${k}" maxlength="40" autocomplete="off" placeholder="${esc(o.ph || '')}" value="${esc(val ?? '')}">`;
+ return `<label for="${id}">${esc(l)}</label>${inp}<div class="err" id="e_${k}"></div>`;
+}
+function readForm(form, fields) {
+ const out = {}; let ok = true, big = false;
+ for (const [k, , t, o = {}] of fields) {
+  const el = form.elements[k], e = $('e_' + k); let msg = '';
+  const raw = el.value.trim();
+  if (t === 'text') {if (!raw) msg = 'Preencha este campo.'; out[k] = raw;}
+  else if (t === 'money') {
+   const v = num(raw);
+   if (!raw) {if (o.zero || o.neg) out[k] = 0; else msg = 'Digite o valor.';}
+   else if (isNaN(v)) msg = 'Valor inválido. Exemplo: 1500,00';
+   else if (v < 0 && !o.neg) msg = 'O valor não pode ser negativo.';
+   else if (v === 0 && !o.zero && !o.neg) msg = 'Digite um valor maior que zero.';
+   else {out[k] = r2(v); if (Math.abs(v) >= 100000) big = true;}
+  }
+  else if (t === 'day') {const v = +raw; if (!/^\d{1,2}$/.test(raw) || v < 1 || v > 31) msg = 'Digite um dia de 1 a 31.'; out[k] = v;}
+  else out[k] = el.value;
+  e.textContent = msg; el.setAttribute('aria-invalid', msg ? 'true' : 'false');
+  if (msg && ok) {ok = false; el.focus();}
+ }
+ if (ok && big && form.dataset.big !== '1') {
+  form.dataset.big = '1';
+  const k = fields.find(f => f[2] === 'money' && Math.abs(num(form.elements[f[0]].value)) >= 100000)[0];
+  $('e_' + k).textContent = 'Valor alto. Confira e toque em salvar de novo.';
+  return {ok: false};
+ }
+ return {ok, v: out};
+}
+
+// ================= PAINEL =================
+let onSubmit = null;
+function openSheet(title, body, submitLabel, cb, extra = '') {
+ onSubmit = cb;
+ $('panel').innerHTML = `<button class="close" data-close aria-label="Fechar">×</button><h3>${title}</h3>
+  <form id="sf" novalidate>${body}${cb ? `<div class="cta"><button class="btn" type="submit">${submitLabel}</button></div>` : ''}</form>${extra}`;
+ $('sheet').hidden = false;
+ const f = $('panel').querySelector('input,textarea'); if (f && cb && (matchMedia('(hover:hover)').matches || !f.value)) f.focus();
+}
+function closeSheet() {$('sheet').hidden = true; $('panel').innerHTML = ''; onSubmit = null;}
+document.addEventListener('submit', e => {
+ if (e.target.id === 'sf') {e.preventDefault(); onSubmit && onSubmit(e.target);}
+ if (e.target.id === 'af') {e.preventDefault(); authSubmit(e.target);}
+ if (e.target.id === 'obf') {e.preventDefault(); obSubmit(e.target);}
+});
+// Enter: vai para o próximo campo; no último, confirma.
+document.addEventListener('keydown', e => {
+ if (e.key === 'Escape' && !$('sheet').hidden) {closeSheet(); return;}
+ const i = e.target; if (e.key !== 'Enter' || !i.form || i.tagName === 'TEXTAREA' || i.tagName === 'BUTTON') return;
+ const els = [...i.form.elements].filter(x => (x.tagName === 'INPUT' || x.tagName === 'SELECT') && !x.disabled && x.type !== 'hidden');
+ const n = els.indexOf(i);
+ if (i.inputMode === 'decimal' && i.value.trim() && !isNaN(num(i.value))) i.value = fmt(num(i.value));
+ if (n > -1 && n < els.length - 1) {e.preventDefault(); els[n + 1].focus();}
+});
+document.addEventListener('focusout', e => {const i = e.target; if (i.inputMode === 'decimal' && i.value.trim() && !isNaN(num(i.value))) i.value = fmt(num(i.value));});
+$('sheet').addEventListener('click', e => {if (e.target.id === 'sheet') closeSheet();});
+let toastT;
+function toast(t) {$('toast').textContent = t; clearTimeout(toastT); toastT = setTimeout(() => $('toast').textContent = '', 3500);}
+
+// ================= CADASTROS =================
+const KINDS = {
+ contas: {t: 'Contas e carteira', um: 'conta ou carteira', f: [['n', 'Nome', 'text', {ph: 'Ex.: Nubank, Carteira (dinheiro)'}], ['saldo', 'Saldo hoje', 'money', {neg: true}]],
+  line: c => ['', brl(c.saldo)], dica: 'Inclua a carteira com o dinheiro em notas. Saldo negativo (cheque especial) pode.'},
+ cartoes: {t: 'Cartões de crédito', um: 'cartão', f: [['n', 'Nome', 'text', {ph: 'Ex.: Nubank'}], ['fecha', 'Dia que a fatura fecha', 'day'], ['vence', 'Dia que a fatura vence', 'day'], ['fatura', 'Fatura atual (o que já gastou e não pagou)', 'money', {zero: true}]],
+  line: c => [`fecha dia ${c.fecha} · vence dia ${c.vence}`, brl(c.fatura)], dica: 'A fatura atual está no app do banco. Ela conta como dinheiro já gasto.'},
+ fixas: {t: 'Contas fixas do mês', um: 'conta fixa', f: [['n', 'Nome', 'text', {ph: 'Ex.: Academia'}], ['valor', 'Valor', 'money'], ['dia', 'Dia de vencimento', 'day']],
+  line: c => [`vence dia ${c.dia}`, brl(c.valor)], dica: 'Contas que se repetem todo mês. A fatura do cartão não entra aqui: ela já vem do cadastro de cartões.'},
+ receitas: {t: 'Receitas', um: 'receita', f: [['n', 'Nome', 'text', {ph: 'Ex.: Salário'}], ['valor', 'Valor', 'money'], ['dia', 'Dia que cai', 'day'], ['garantida', 'Tipo', 'sel', {opts: [['1', 'Garantida (sempre entra)'], ['0', 'Possível (pode não entrar)']]}]],
+  line: c => [`dia ${c.dia} · ${c.garantida ? 'garantida' : 'possível'}`, brl(c.valor)], dica: 'Só as garantidas entram na conta do quanto sobra. As possíveis aparecem à parte.'},
+ planejados: {t: 'Planejados', um: 'planejado', f: [['n', 'O que é', 'text', {ph: 'Ex.: Presente de Natal'}], ['valor', 'Valor estimado', 'money'], ['mes', 'Mês', 'month']],
+  line: c => [mlabel(c.mes), brl(c.valor)], dica: 'Compras e pagamentos que você já sabe que vêm.'}
+};
+function itemForm(kind, id, after) {
+ const K = KINDS[kind], it = S[kind].find(x => x.id === id);
+ const vals = it ? {...it, garantida: it.garantida ? '1' : '0'} : {mes: mkey(HOJE()), garantida: '1'};
+ openSheet(it ? 'Editar ' + K.um : 'Novo: ' + K.um, `<p class="muted">${K.dica}</p>` + K.f.map(f => fieldHtml(f, vals[f[0]])).join('') +
+  (it ? `<button type="button" class="btn danger wide" style="margin-top:22px" data-del="${kind}:${id}">Excluir</button>` : ''), 'Salvar', form => {
+  const r = readForm(form, K.f); if (!r.ok) return;
+  const v = r.v; if (kind === 'receitas') v.garantida = v.garantida === '1';
+  if (it) Object.assign(it, v); else S[kind].push({id: newId(), ...v, ...(kind === 'planejados' ? {feito: false} : {})});
+  closeSheet(); commit(); toast(it ? 'Alterado.' : 'Salvo.'); after && after();
+ });
+}
+function listSheet(kind) {
+ const K = KINDS[kind];
+ openSheet(K.t, `<p class="muted">${K.dica}</p><div class="card">${S[kind].length ? S[kind].map(c => {const [s, a] = K.line(c); return `<div class="item"><div class="nm">${esc(c.n)}${s ? `<small>${esc(s)}</small>` : ''}</div><span class="amt">${a}</span><button type="button" class="edit" data-edit="${kind}:${c.id}">Editar</button></div>`;}).join('') : '<p class="empty">Nada cadastrado ainda.</p>'}</div>
+  <button type="button" class="add" data-new="${kind}">+ Adicionar ${K.um}</button>`, '', null);
+}
+
+// ================= AÇÕES DO MÊS =================
+const contaDe = v => v && v.startsWith('c:') ? S.contas.find(c => c.id === v.slice(2)) : null;
+const cartaoDe = v => v && v.startsWith('k:') ? S.cartoes.find(c => c.id === v.slice(2)) : null;
+const nomeFonte = v => {if (!v) return 'antes do app'; const c = contaDe(v), k = cartaoDe(v); return c ? c.n : k ? 'cartão ' + k.n : 'conta excluída';};
+function precisaConta() {if (!S.contas.length) {toast('Cadastre uma conta primeiro, em Mais.'); return true;} return false;}
+
+function pagarFixa(f) {
+ const {k, pg} = calc();
+ if (pg[f.id]) return desfazer(`Desfazer o pagamento de ${esc(f.n)}?`, `${brl(pg[f.id].valor)} voltam para ${esc(nomeFonte(pg[f.id].conta))}.`, () => {
+  const c = contaDe(pg[f.id].conta); if (c) c.saldo = r2(c.saldo + pg[f.id].valor); delete mes(k).pagos[f.id];});
+ if (precisaConta()) return;
+ const F = [['valor', 'Valor pago', 'money'], ['conta', 'Saiu de qual conta', 'fonte']];
+ openSheet(esc(f.n), `<p class="muted">Vence dia ${f.dia}. Previsto: ${brl(f.valor)}.</p>` + F.map(x => fieldHtml(x, x[0] === 'valor' ? f.valor : undefined)).join(''), 'Confirmar pagamento', form => {
+  const r = readForm(form, F); if (!r.ok) return;
+  const c = contaDe(r.v.conta); c.saldo = r2(c.saldo - r.v.valor);
+  mes(k).pagos[f.id] = {valor: r.v.valor, conta: r.v.conta, em: Date.now()};
+  closeSheet(); commit(); toast(`${f.n} paga. Saiu ${brl(r.v.valor)} de ${c.n}.`);
+ });
+}
+function pagarFatura(card) {
+ const {k, fp} = calc();
+ if (fp[card.id]) return desfazer(`Desfazer o pagamento da fatura ${esc(card.n)}?`, fp[card.id].inicial ? 'Ela volta a aparecer como não paga.' : `${brl(fp[card.id].valor)} voltam para ${esc(nomeFonte(fp[card.id].conta))} e para a fatura.`, () => {
+  const p = fp[card.id], c = contaDe(p.conta); if (c) c.saldo = r2(c.saldo + p.valor); card.fatura = r2(card.fatura + (p.abat ?? 0)); delete mes(k).faturas[card.id];});
+ if (precisaConta()) return;
+ const F = [['valor', 'Valor pago', 'money'], ['conta', 'Saiu de qual conta', 'fonte']];
+ openSheet('Fatura ' + esc(card.n), `<p class="muted">Vence dia ${card.vence}. Fatura atual: ${brl(card.fatura)}.</p>` + F.map(x => fieldHtml(x, x[0] === 'valor' ? (card.fatura || undefined) : undefined)).join(''), 'Confirmar pagamento', form => {
+  const r = readForm(form, F); if (!r.ok) return;
+  const c = contaDe(r.v.conta); c.saldo = r2(c.saldo - r.v.valor);
+  const abat = r2(Math.min(card.fatura, r.v.valor)); card.fatura = r2(card.fatura - abat);
+  mes(k).faturas[card.id] = {valor: r.v.valor, abat, conta: r.v.conta, em: Date.now()};
+  closeSheet(); commit(); toast(`Fatura paga. Saiu ${brl(r.v.valor)} de ${c.n}.`);
+ });
+}
+function receber(r) {
+ const {k, rc} = calc();
+ if (r && rc[r.id]) return desfazer(`Desfazer o recebimento de ${esc(r.n)}?`, `${brl(rc[r.id].valor)} saem de ${esc(nomeFonte(rc[r.id].conta))}.`, () => {
+  const c = contaDe(rc[r.id].conta); if (c) c.saldo = r2(c.saldo - rc[r.id].valor); delete mes(k).recebidas[r.id];});
+ if (precisaConta()) return;
+ const pend = S.receitas.filter(x => !rc[x.id]).sort((a, b) => b.garantida - a.garantida);
+ const F = [...(r ? [] : [['origem', 'De onde veio', 'sel', {opts: [...pend.map(x => [x.id, x.n]), ['outro', 'Outro recebimento']]}]]), ['valor', 'Valor recebido', 'money'], ['conta', 'Caiu em qual conta', 'fonte']];
+ openSheet(r ? 'Recebi: ' + esc(r.n) : 'Recebi dinheiro', F.map(x => fieldHtml(x, x[0] === 'valor' ? (r ? r.valor : (pend[0] && pend[0].valor)) : undefined)).join(''), 'Confirmar', form => {
+  const x = readForm(form, F); if (!x.ok) return;
+  const antes = calc().livre, c = contaDe(x.v.conta), rid = r ? r.id : x.v.origem;
+  c.saldo = r2(c.saldo + x.v.valor);
+  if (rid && rid !== 'outro') mes(k).recebidas[rid] = {valor: x.v.valor, conta: x.v.conta, em: Date.now()};
+  else mes(k).outros.push({valor: x.v.valor, conta: x.v.conta, em: Date.now()});
+  closeSheet(); commit(); toast(`Entrou ${brl(x.v.valor)} em ${c.n}. Sobra: ${brl(antes)} → ${brl(calc().livre)}.`);
+ });
+ const o = $('f_origem'); if (o) o.addEventListener('change', () => {const p = S.receitas.find(x => x.id === o.value); if (p) $('f_valor').value = fmt(p.valor);});
+}
+function feitoPlan(p) {
+ if (p.feito) return desfazer(`Desfazer “${esc(p.n)}”?`, `${brl(p.real)} voltam para ${esc(nomeFonte(p.fonte))}.`, () => {
+  const c = contaDe(p.fonte), kk = cartaoDe(p.fonte); if (c) c.saldo = r2(c.saldo + p.real); if (kk) kk.fatura = r2(Math.max(0, kk.fatura - p.real)); p.feito = false; delete p.real; delete p.fonte;});
+ if (precisaConta()) return;
+ const F = [['real', 'Quanto custou', 'money'], ['fonte', 'Pagou com', 'fonte', {cartao: true}]];
+ openSheet(esc(p.n), F.map(x => fieldHtml(x, x[0] === 'real' ? p.valor : undefined)).join(''), 'Confirmar', form => {
+  const r = readForm(form, F); if (!r.ok) return;
+  const c = contaDe(r.v.fonte), kk = cartaoDe(r.v.fonte);
+  if (c) c.saldo = r2(c.saldo - r.v.real); if (kk) kk.fatura = r2(kk.fatura + r.v.real);
+  Object.assign(p, {feito: true, real: r.v.real, fonte: r.v.fonte});
+  closeSheet(); commit(); toast(kk ? `Lançado na fatura do ${kk.n}.` : `Saiu ${brl(r.v.real)} de ${c.n}.`);
+ });
+}
+function desfazer(t, msg, fn) {
+ openSheet(t, `<p>${msg}</p>`, 'Desfazer', () => {fn(); closeSheet(); commit(); toast('Desfeito.');});
+}
+function conferir() {
+ if (precisaConta()) return;
+ const F = [...S.contas.map(c => ['c_' + c.id, 'Saldo em ' + c.n, 'money', {neg: true}]), ...S.cartoes.map(c => ['k_' + c.id, 'Fatura atual do cartão ' + c.n, 'money', {zero: true}])];
+ const val = k => {const id = k.slice(2); return k[0] === 'c' ? S.contas.find(c => c.id === id).saldo : S.cartoes.find(c => c.id === id).fatura;};
+ openSheet('Conferir saldos', `<p class="muted">Copie os valores dos apps dos bancos.</p>` + F.map(f => fieldHtml(f, val(f[0]))).join(''), 'Salvar saldos', form => {
+  const r = readForm(form, F); if (!r.ok) return;
+  for (const [k, v] of Object.entries(r.v)) {const id = k.slice(2); if (k[0] === 'c') S.contas.find(c => c.id === id).saldo = v; else S.cartoes.find(c => c.id === id).fatura = v;}
+  closeSheet(); commit(); toast('Saldos atualizados.');
+ });
+}
+function melhoria() {
+ const lista = () => S.melhorias.length ? S.melhorias.slice().reverse().map(n => `<div class="note">${esc(n.t)}<small>${esc(n.d)} · tela ${esc(n.s)}</small></div>`).join('') : '<p class="empty">Nenhuma anotação ainda.</p>';
+ openSheet('Oportunidade de melhoria', `<p class="muted">Fica guardado com a data e a tela (${esc(NAMES[tab])}).</p><label for="nt">O que poderia ser melhor?</label><textarea id="nt" name="nt" maxlength="1000"></textarea><div class="err" id="e_nt"></div>`, 'Guardar', form => {
+  const t = form.elements.nt.value.trim(); if (!t) {$('e_nt').textContent = 'Escreva a anotação.'; return;}
+  const d = new Date(); S.melhorias.push({t, d: d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'}), s: NAMES[tab]});
+  form.elements.nt.value = ''; $('nlist').innerHTML = lista(); commit(); toast('Anotado.');
+ }, `<h3 style="margin-top:22px;font-size:17px">Anotadas</h3><div id="nlist">${lista()}</div>`);
+}
+
+// ================= TELAS =================
+const TABS = [['inicio', 'Início', 'home'], ['contas', 'Contas', 'list'], ['cartoes', 'Cartões', 'card'], ['planejados', 'Planejados', 'plan'], ['mais', 'Mais', 'more']];
+const NAMES = {inicio: 'Início', contas: 'Contas do mês', cartoes: 'Cartões', planejados: 'Planejados', mais: 'Mais'};
+const chk = (on, attr, label) => `<button class="chk ${on ? 'on' : ''}" ${attr} aria-label="${esc(label)}" aria-pressed="${on}"><i>${on ? svg('ok') : ''}</i></button>`;
+
+function vInicio() {
+ const c = calc();
+ if (!S.contas.length) return `<section class="hero"><p>Cadastre suas contas em <b>Mais</b> para ver quanto sobra.</p></section>`;
+ const salarioHoje = c.P.hojeE && c.recPend.some(r => r.garantida);
+ const venc = [...c.pend.map(f => ({n: f.n, dia: f.dia, v: f.valor})), ...S.cartoes.filter(k => k.fatura > 0 && !c.fp[k.id]).map(k => ({n: 'Fatura ' + k.n, dia: k.vence, v: k.fatura}))].sort((a, b) => a.dia - b.dia).slice(0, 4);
+ const hd = c.h.getDate();
+ const rows = [['Contas ainda não pagas', c.aPagar, 'r'], ['Fatura do cartão (já gasto)', c.fatura, 'o'], ['Planejados até este mês', c.plan, 'o']].filter(r => r[1] > 0);
+ return `<div class="cols"><section><div class="hero">
+  <div class="lab">Sobra de verdade até o pagamento</div>
+  <div class="big fit ${c.livre < 0 ? 'neg' : ''}">${brl(c.livre)}</div>
+  <div class="perday">${c.livre >= 0 ? `Dá para gastar <b>${brl(c.porDia)}</b> por dia até ${dd(c.P.data)} (${c.P.dias} ${c.P.dias === 1 ? 'dia' : 'dias'})` : `Faltam <b>${brl(-c.livre)}</b> para fechar as contas até ${dd(c.P.data)}`}</div>
+  ${salarioHoje ? `<div class="alert">Hoje é dia de pagamento. Quando cair, toque em <b>Recebi</b>.</div>` : ''}
+  <div class="split"><div class="t1">Você tem<b class="fit">${brl(c.tem)}</b></div><div class="t2">Comprometido<b class="fit">${brl(c.comp)}</b></div><div class="t3">A receber<b class="fit">${brl(c.garantir)}</b></div></div>
+  ${c.possivel > 0 ? `<div class="extra">Se a renda possível entrar, sobra mais ${brl(c.possivel)}.</div>` : ''}
+  <div class="cta"><button class="btn" data-act="conferir">Conferir saldos</button><button class="btn alt" data-act="receber">Recebi</button></div>
+ </div></section>
+ <section><h2>O que está comprometido</h2>
+ <div class="card">${rows.length ? rows.map(([n, v, k]) => `<div class="rowbar"><div class="lbl"><span>${n}</span><b>${brl(v)}</b></div><div class="bar"><i class="${k}" style="width:${Math.min(100, v / c.comp * 100)}%"></i></div></div>`).join('') : '<p class="empty">Nada comprometido. Tudo pago.</p>'}</div>
+ <h2>Próximos vencimentos</h2>
+ <div class="card">${venc.length ? venc.map(f => `<div class="item"><span class="dot" style="background:#e46a6a"></span><div class="nm">${esc(f.n)}<small class="${f.dia < hd ? 'late' : ''}">${f.dia < hd ? 'venceu dia ' + f.dia : f.dia === hd ? 'vence hoje' : 'vence dia ' + f.dia}</small></div><span class="amt">${brl(f.v)}</span></div>`).join('') : '<p class="empty">Nenhuma conta pendente este mês.</p>'}</div></section></div>`;
+}
+function vContas() {
+ const c = calc();
+ const prev = sum(S.fixas.map(f => c.pg[f.id] ? c.pg[f.id].valor : f.valor)), pago = sum(S.fixas.filter(f => c.pg[f.id]).map(f => c.pg[f.id].valor)), falta = prev - pago, pct = prev ? pago / prev * 100 : 0;
+ const fixas = S.fixas.slice().sort((a, b) => a.dia - b.dia), hd = c.h.getDate();
+ return `<h2>${mlabel(c.k)}</h2>
+ <div class="kpi"><div>Total previsto<b class="fit">${brl(prev)}</b></div><div class="k2">Total pago<b class="fit">${brl(pago)}</b></div><div class="k3">Falta pagar<b class="fit">${brl(falta)}</b></div><div class="k2">Concluído<b>${pct.toFixed(0)}%</b><div class="bar"><i style="width:${pct}%"></i></div></div></div>
+ <div class="cols"><section>
+ <div class="band bg-r">Contas fixas</div>
+ <div class="card">${fixas.length ? fixas.map(f => {const p = c.pg[f.id]; return `<div class="item">${chk(!!p, `data-pagar="${f.id}"`, (p ? 'Desfazer pagamento de ' : 'Pagar ') + f.n)}<div class="nm">${esc(f.n)}<small class="${!p && f.dia < hd ? 'late' : ''}">${p ? 'paga · ' + esc(nomeFonte(p.conta)) : (f.dia < hd ? 'venceu dia ' : 'vence dia ') + f.dia}</small></div><span class="amt">${brl(p ? p.valor : f.valor)}</span></div>`;}).join('') : '<p class="empty">Nenhuma conta fixa cadastrada.</p>'}</div>
+ <button class="add" data-new="fixas">+ Nova conta fixa</button>
+ ${S.cartoes.length ? `<div class="band bg-o">Faturas de cartão</div><div class="card">${S.cartoes.map(k => {const p = c.fp[k.id]; return `<div class="item">${chk(!!p, `data-fatura="${k.id}"`, (p ? 'Desfazer pagamento da fatura ' : 'Pagar fatura ') + k.n)}<div class="nm">Fatura ${esc(k.n)}<small>${p ? 'paga · ' + esc(nomeFonte(p.conta)) : 'vence dia ' + k.vence}</small></div><span class="amt">${p ? (p.inicial ? 'já paga' : brl(p.valor)) : brl(k.fatura)}</span></div>`;}).join('')}</div>` : ''}
+ </section><section>
+ <div class="band bg-g">Receitas</div>
+ <div class="card">${S.receitas.length ? S.receitas.map(r => {const p = c.rc[r.id]; return `<div class="item">${chk(!!p, `data-receber="${r.id}"`, (p ? 'Desfazer recebimento de ' : 'Marcar recebida ') + r.n)}<div class="nm">${esc(r.n)}<small>${p ? 'recebida · ' + esc(nomeFonte(p.conta)) : 'dia ' + r.dia}</small></div><span class="tag ${r.garantida ? 'g' : ''}">${r.garantida ? 'Garantida' : 'Possível'}</span><span class="amt">${brl(p ? p.valor : r.valor)}</span></div>`;}).join('') : '<p class="empty">Nenhuma receita cadastrada.</p>'}</div>
+ <button class="add" data-new="receitas">+ Nova receita</button></section></div>`;
+}
+function vCartoes() {
+ if (!S.cartoes.length) return `<h2>Cartões</h2><p class="empty">Nenhum cartão cadastrado.</p><button class="add" data-new="cartoes">+ Novo cartão</button>`;
+ return `<div class="cols">${S.cartoes.map(c => `<section><h2>Cartão ${esc(c.n)}</h2>
+ <div class="hero" style="margin-top:0"><div class="lab">Fatura atual (já gasto, ainda não pago)</div><div class="big fit" style="color:var(--o)">${brl(c.fatura)}</div><div class="perday">Fecha dia ${c.fecha} · vence dia ${c.vence}</div>
+ <div class="cta"><button class="btn" data-act="conferir">Atualizar fatura</button><button class="btn alt" data-edit="cartoes:${c.id}">Editar cartão</button></div></div></section>`).join('')}</div>
+ <button class="add" data-new="cartoes">+ Novo cartão</button>`;
+}
+function vPlan() {
+ const k = mkey(HOJE()), meses = [...new Set(S.planejados.map(p => p.mes))].sort();
+ return `<h2>Planejados</h2><p class="muted">Compras e pagamentos que você já sabe que vêm. Os deste mês já saem do quanto dá para gastar.</p>
+ ${meses.length ? meses.map(m => `<div class="band ${m < k ? 'bg-r' : 'bg-o'}">${mlabel(m)}${m < k ? ' (atrasados)' : ''}</div><div class="card">${S.planejados.filter(p => p.mes === m).map(p => `<div class="item">${chk(p.feito, `data-feito="${p.id}"`, (p.feito ? 'Desfazer ' : 'Marcar como feito ') + p.n)}<div class="nm">${esc(p.n)}<small>${p.feito ? 'feito · ' + esc(nomeFonte(p.fonte)) : 'estimado'}</small></div><span class="amt">${brl(p.feito ? p.real : p.valor)}</span><button class="edit" data-edit="planejados:${p.id}">Editar</button></div>`).join('')}</div>`).join('') : '<p class="empty">Nenhum planejado ainda.</p>'}
+ <button class="add" data-new="planejados">+ Novo planejado</button>`;
+}
+function vMais() {
+ const it = (act, n, s) => `<div class="item"><div class="nm">${n}<small>${s}</small></div><button class="edit" ${act}>Abrir</button></div>`;
+ return `<div class="cols"><section><h2>Cadastros</h2><div class="card">
+  ${it('data-list="contas"', 'Contas e carteira', esc(S.contas.map(c => c.n).join(', ') || 'nenhuma'))}
+  ${it('data-list="cartoes"', 'Cartões', esc(S.cartoes.map(c => c.n).join(', ') || 'nenhum'))}
+  ${it('data-list="fixas"', 'Contas fixas', S.fixas.length + ' cadastradas')}
+  ${it('data-list="receitas"', 'Receitas', S.receitas.length + ' cadastradas')}
+  ${it('data-act="diapag"', 'Dia do pagamento', 'todo dia ' + S.diaPag)}
+ </div>
+ <h2>Conta</h2><div class="card">
+  <div class="item"><div class="nm">${esc(USER.email || 'Conta Google')}<small>${DEMO ? 'Modo demonstração: dados só neste aparelho' : 'Dados salvos na nuvem'}</small></div></div>
+  ${it('data-act="backup"', 'Baixar cópia dos dados', 'arquivo para guardar')}
+  <div class="item"><div class="nm">Sair</div><button class="edit" data-act="sair">Sair</button></div>
+ </div></section>
+ <section><h2>Oportunidades de melhoria</h2>
+ <div class="card">${S.melhorias.length ? S.melhorias.slice().reverse().map(n => `<div class="note">${esc(n.t)}<small>${esc(n.d)} · tela ${esc(n.s)}</small></div>`).join('') : '<p class="empty">Nenhuma anotação ainda. Use o botão Melhoria no topo.</p>'}</div>
+ <button class="add" data-act="copiar">Copiar todas as anotações</button></section></div>`;
+}
+const VIEWS = {inicio: vInicio, contas: vContas, cartoes: vCartoes, planejados: vPlan, mais: vMais};
+
+function fit() {
+ document.querySelectorAll('.fit').forEach(e => {e.style.fontSize = ''; let s = parseFloat(getComputedStyle(e).fontSize); while (e.scrollWidth > e.clientWidth && s > 12) {s -= 1; e.style.fontSize = s + 'px';}});
+}
+function render() {
+ if (!USER) return;
+ if (!S.onboard) {showOnly('ob'); renderOb(); return;}
+ showOnly('app');
+ $('mes').textContent = mlabel(mkey(HOJE()));
+ $('view').innerHTML = VIEWS[tab]();
+ $('tabs').innerHTML = `<span class="side">AF 01</span>` + TABS.map(([k, l, i]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}" ${tab === k ? 'aria-current="page"' : ''}>${svg(i)}${l}</button>`).join('');
+ fit();
+}
+addEventListener('resize', () => fit());
+function showOnly(id) {for (const x of ['boot', 'auth', 'ob', 'app']) $(x).hidden = x !== id; document.body.classList.toggle('in', id === 'app');}
+
+// ================= PRIMEIRO ACESSO =================
+let ob = 0;
+const OB = [
+ {t: 'Vamos montar o seu mês', d: 'Leva uns 5 minutos e é feito uma vez só. Tenha à mão os apps dos seus bancos.'},
+ {t: 'Suas contas e carteira', kind: 'contas', min: 1},
+ {t: 'Seus cartões de crédito', kind: 'cartoes', skip: 'Não tenho cartão'},
+ {t: 'Suas contas fixas', kind: 'fixas', skip: 'Pular por enquanto'},
+ {t: 'Suas receitas', kind: 'receitas', min: 1},
+ {t: 'O que já aconteceu este mês?'}
+];
+function renderOb() {
+ const st = OB[ob], K = st.kind && KINDS[st.kind];
+ let body = '';
+ if (ob === 0) body = `<p class="muted">${st.d}</p><form id="obf" novalidate>${fieldHtml(['diaPag', 'Em que dia você recebe o pagamento principal?', 'day'], S.diaPag)}<p class="muted">Se cair em dia diferente, use o dia mais comum.</p><div class="cta"><button class="btn" type="submit">Começar</button></div></form>`;
+ else if (K) body = `<p class="muted">${K.dica}</p><div class="card">${S[st.kind].length ? S[st.kind].map(c => {const [s, a] = K.line(c); return `<div class="item"><div class="nm">${esc(c.n)}${s ? `<small>${esc(s)}</small>` : ''}</div><span class="amt">${a}</span><button class="edit" data-edit="${st.kind}:${c.id}">Editar</button></div>`;}).join('') : '<p class="empty">Nada cadastrado ainda.</p>'}</div>
+  <button class="add" data-new="${st.kind}">+ Adicionar ${K.um}</button><div class="err" id="e_ob"></div>
+  <div class="cta"><button class="btn alt" data-ob="-1">Voltar</button><button class="btn" data-ob="1">${!S[st.kind].length && st.skip ? st.skip : 'Continuar'}</button></div>`;
+ else {
+  const hd = HOJE().getDate();
+  body = `<p class="muted">O saldo que você informou já inclui o que entrou e saiu antes de hoje. Marque o que já aconteceu em ${mlabel(mkey(HOJE()))} para o app não contar duas vezes.</p>
+  <form id="obf" novalidate>
+  ${S.receitas.length ? `<div class="band bg-g">Receitas que já entraram</div><div class="card">${S.receitas.map(r => `<label class="item" style="margin:0;color:inherit"><input type="checkbox" name="r_${r.id}" ${r.dia <= hd ? 'checked' : ''} style="width:24px;min-height:24px;flex:none"><span class="nm">${esc(r.n)}<small>dia ${r.dia}</small></span><span class="amt">${brl(r.valor)}</span></label>`).join('')}</div>` : ''}
+  ${S.fixas.length ? `<div class="band bg-r">Contas que já foram pagas</div><div class="card">${S.fixas.map(f => `<label class="item" style="margin:0;color:inherit"><input type="checkbox" name="f_${f.id}" ${f.dia < hd ? 'checked' : ''} style="width:24px;min-height:24px;flex:none"><span class="nm">${esc(f.n)}<small>vence dia ${f.dia}</small></span><span class="amt">${brl(f.valor)}</span></label>`).join('')}</div>` : ''}
+  ${S.cartoes.length ? `<div class="band bg-o">Faturas de cartão já pagas este mês</div><div class="card">${S.cartoes.map(k => `<label class="item" style="margin:0;color:inherit"><input type="checkbox" name="k_${k.id}" ${k.vence < hd ? 'checked' : ''} style="width:24px;min-height:24px;flex:none"><span class="nm">Fatura ${esc(k.n)}<small>vence dia ${k.vence}</small></span></label>`).join('')}</div><p class="muted">A fatura atual que você informou continua contando como dinheiro já gasto.</p>` : ''}
+  <div class="cta"><button class="btn alt" type="button" data-ob="-1">Voltar</button><button class="btn" type="submit">Concluir</button></div></form>`;
+ }
+ $('ob').innerHTML = `<div class="wrap"><div class="steps">${OB.map((_, i) => `<i class="${i <= ob ? 'on' : ''}"></i>`).join('')}</div><h1>${st.t}</h1>${body}</div>`;
+}
+function obSubmit(form) {
+ if (ob === 0) {const r = readForm(form, [['diaPag', '', 'day']]); if (!r.ok) return; S.diaPag = r.v.diaPag; ob = 1; Store.save(); renderOb(); scrollTo(0, 0); return;}
+ const k = mkey(HOJE()), M = mes(k), em = Date.now();
+ S.receitas.forEach(r => {if (form.elements['r_' + r.id]?.checked) M.recebidas[r.id] = {valor: r.valor, conta: null, em, inicial: true};});
+ S.fixas.forEach(f => {if (form.elements['f_' + f.id]?.checked) M.pagos[f.id] = {valor: f.valor, conta: null, em, inicial: true};});
+ S.cartoes.forEach(c => {if (form.elements['k_' + c.id]?.checked) M.faturas[c.id] = {valor: 0, conta: null, em, inicial: true};});
+ S.onboard = true; tab = 'inicio'; commit(); scrollTo(0, 0); toast('Pronto! Seu mês está montado.');
+}
+function obStep(d) {
+ const st = OB[ob];
+ if (d > 0 && st.min && S[st.kind].length < st.min) {$('e_ob').textContent = 'Cadastre pelo menos uma para continuar.'; return;}
+ ob = Math.max(0, Math.min(OB.length - 1, ob + d)); renderOb(); scrollTo(0, 0);
+}
+
+// ================= ENTRADA =================
+const inApp = /FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)|GSA\//i.test(navigator.userAgent);
+let authMode = 'entrar';
+const ERR = {'auth/invalid-credential': 'E-mail ou senha incorretos.', 'auth/wrong-password': 'E-mail ou senha incorretos.', 'auth/user-not-found': 'E-mail ou senha incorretos.',
+ 'auth/email-already-in-use': 'Este e-mail já tem conta. Toque em “Já tenho conta”.', 'auth/weak-password': 'A senha precisa de pelo menos 6 caracteres.', 'auth/invalid-email': 'E-mail inválido.',
+ 'auth/popup-closed-by-user': 'A janela do Google foi fechada antes de terminar.', 'auth/popup-blocked': 'O navegador bloqueou a janela do Google. Tente de novo ou use e-mail e senha.',
+ 'auth/network-request-failed': 'Sem internet. Confira a conexão.', 'auth/too-many-requests': 'Muitas tentativas. Espere alguns minutos.', 'auth/unauthorized-domain': 'Este endereço não está autorizado no Firebase.',
+ 'auth/missing-password': 'Digite a senha.', 'auth/cancelled-popup-request': ''};
+const authErr = e => {const m = ERR[e && e.code]; return m === undefined ? 'Não foi possível entrar. Tente de novo.' : m;};
+function renderAuth(msg = '') {
+ const criar = authMode === 'criar';
+ $('auth').innerHTML = `<div class="wrap"><div class="logo">AF</div><h1>${criar ? 'Criar sua conta' : 'Entrar'}</h1>
+ ${DEMO ? `<div class="alert">Modo demonstração: os dados ficam só neste aparelho.</div><div class="cta"><button class="btn" data-act="demo">Entrar na demonstração</button></div>` : `
+ ${inApp ? `<div class="alert">Você abriu dentro de outro app. Para entrar com Google, abra no Safari ou no Chrome. Ou use e-mail e senha aqui mesmo.</div>` : `<div class="cta"><button class="btn alt gbtn" data-act="google"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.8 6.1C12.3 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 7l7.4 5.7c4.3-4 6.9-9.9 6.9-17.2z"/><path fill="#FBBC05" d="M10.4 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.8-6.1A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.8l7.8-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.7-4.1-13.6-9.8l-7.8 6.1C6.6 42.6 14.6 48 24 48z"/></svg>Entrar com Google</button></div><div class="or">ou</div>`}
+ <form id="af" novalidate>
+  <label for="em">E-mail</label><input id="em" name="em" type="email" autocomplete="email" inputmode="email" autocapitalize="none">
+  <label for="pw">Senha</label><input id="pw" name="pw" type="password" autocomplete="${criar ? 'new-password' : 'current-password'}" ${criar ? 'minlength="6"' : ''}>
+  ${criar ? '<p class="muted">Pelo menos 6 caracteres.</p>' : ''}
+  <div class="err" id="e_auth" role="alert">${esc(msg)}</div>
+  <div class="cta"><button class="btn" type="submit">${criar ? 'Criar conta' : 'Entrar'}</button></div>
+ </form>
+ <p><button class="link" data-act="modo">${criar ? 'Já tenho conta' : 'Criar conta com e-mail'}</button>${criar ? '' : ` · <button class="link" data-act="esqueci">Esqueci a senha</button>`}</p>`}</div>`;
+}
+async function authSubmit(form) {
+ const em = form.elements.em.value.trim(), pw = form.elements.pw.value, e = $('e_auth'), b = form.querySelector('[type=submit]');
+ if (!/^\S+@\S+\.\S+$/.test(em)) {e.textContent = 'Digite um e-mail válido.'; return;}
+ if (pw.length < 6) {e.textContent = 'A senha precisa de pelo menos 6 caracteres.'; return;}
+ b.disabled = true; e.textContent = '';
+ try {authMode === 'criar' ? await Store.criar(em, pw) : await Store.entrar(em, pw);}
+ catch (x) {e.textContent = authErr(x); b.disabled = false;}
+}
+
+function startUser(u) {
+ USER = u; tab = 'inicio'; let first = true;
+ Store.listen(u.uid, d => {
+  S = norm(d);
+  if (first) {first = false; ob = 0;}
+  if ($('sheet').hidden) render(); else if (S.onboard) {/* atualiza por baixo sem fechar o painel */ $('view').innerHTML = VIEWS[tab](); fit();}
+ });
+ setSync(DEMO ? 'demonstração' : 'salvo');
+}
+
+// ================= CLIQUES =================
+document.addEventListener('click', async e => {
+ const t = e.target.closest('button'); if (!t) return;
+ const d = t.dataset;
+ if (d.tab) {tab = d.tab; render(); scrollTo(0, 0); return;}
+ if ('close' in d) {closeSheet(); return;}
+ if (d.ob) {obStep(+d.ob); return;}
+ if (d.new) {itemForm(d.new, null, OB[ob]?.kind === d.new && !S.onboard ? renderOb : null); return;}
+ if (d.edit) {const [k, id] = d.edit.split(':'); itemForm(k, id, !S.onboard ? renderOb : null); return;}
+ if (d.list) {listSheet(d.list); return;}
+ if (d.del) {
+  if (t.dataset.sure !== '1') {t.dataset.sure = '1'; t.textContent = 'Toque de novo para excluir'; return;}
+  const [k, id] = d.del.split(':'); S[k] = S[k].filter(x => x.id !== id); closeSheet(); commit(); if (!S.onboard) renderOb(); toast('Excluído.'); return;
+ }
+ if (d.pagar) {pagarFixa(S.fixas.find(f => f.id === d.pagar)); return;}
+ if (d.fatura) {pagarFatura(S.cartoes.find(f => f.id === d.fatura)); return;}
+ if (d.receber) {receber(S.receitas.find(f => f.id === d.receber)); return;}
+ if (d.feito) {feitoPlan(S.planejados.find(f => f.id === d.feito)); return;}
+ switch (d.act) {
+  case 'conferir': conferir(); break;
+  case 'receber': receber(null); break;
+  case 'melhoria': melhoria(); break;
+  case 'diapag': {const F = [['diaPag', 'Dia do pagamento principal', 'day']]; openSheet('Dia do pagamento', fieldHtml(F[0], S.diaPag), 'Salvar', form => {const r = readForm(form, F); if (!r.ok) return; S.diaPag = r.v.diaPag; closeSheet(); commit();}); break;}
+  case 'copiar': {const txt = S.melhorias.map(n => `${n.d} (${n.s}): ${n.t}`).join('\n') || 'Sem anotações';
+   try {await navigator.clipboard.writeText(txt); toast('Anotações copiadas.');} catch (x) {toast('Não foi possível copiar.');} break;}
+  case 'backup': {try {const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], {type: 'application/json'})); a.download = `af01-copia-${mkey(HOJE())}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);} catch (x) {toast('Não foi possível baixar.');} break;}
+  case 'sair': await Store.sair(); break;
+  case 'demo': startUser(Store.demoLogin()); break;
+  case 'modo': authMode = authMode === 'criar' ? 'entrar' : 'criar'; renderAuth(); break;
+  case 'google': t.disabled = true; try {await Store.google();} catch (x) {renderAuth(authErr(x));} break;
+  case 'esqueci': {const em = $('em').value.trim(); if (!/^\S+@\S+\.\S+$/.test(em)) {$('e_auth').textContent = 'Digite seu e-mail acima e toque de novo em “Esqueci a senha”.'; break;}
+   try {await Store.esqueci(em); $('e_auth').textContent = ''; toast('Enviamos um link para criar nova senha. Veja seu e-mail.');} catch (x) {$('e_auth').textContent = authErr(x);} break;}
+ }
+});
+
+// ================= INÍCIO =================
+(async () => {
+ try {await Store.init();}
+ catch (e) {$('boot').textContent = 'Não foi possível carregar. Confira a internet e abra de novo.'; console.error(e); return;}
+ Store.onAuth(u => {if (u) startUser(u); else {USER = null; S = blank(); showOnly('auth'); renderAuth();}});
+ if ('serviceWorker' in navigator && location.protocol === 'https:' && !DEMO) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
+</script>
+</body>
+</html>
