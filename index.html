@@ -102,6 +102,8 @@ label{display:block;font-size:14px;color:var(--mut);margin:14px 0 6px}
 input,textarea,select{width:100%;font-size:16px;padding:12px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);min-height:48px}
 input[aria-invalid=true],select[aria-invalid=true]{border-color:var(--r)}
 textarea{min-height:110px;resize:vertical}
+label.neg{display:flex;align-items:center;gap:10px;margin:8px 0 0;color:var(--ink);min-height:44px}
+label.neg input{width:22px;min-height:22px;flex:none}
 .err{color:var(--r);font-size:14px;font-weight:700;margin-top:6px}
 .err:empty{display:none}
 .result{background:var(--card);border-radius:14px;padding:14px;margin-top:14px}
@@ -188,7 +190,9 @@ const r2 = v => Math.round(v * 100) / 100;
 const num = v => {let s = String(v ?? '').trim().replace(/[^\d.,-]/g, ''); const neg = s.startsWith('-'); s = s.replace(/-/g, '');
  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); else if (!/^\d*\.\d{1,2}$/.test(s)) s = s.replace(/\./g, '');
  const n = parseFloat(s); return isNaN(n) ? NaN : (neg ? -n : n);};
-const fmt = v => (Number(v) || 0).toFixed(2).replace('.', ',');
+const fmt = v => (Number(v) || 0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+// Campo de valor como no app do banco: os números entram da direita (235377 → 2.353,77).
+const mask = d => {d = String(d).replace(/\D/g, '').replace(/^0+/, '').slice(0, 13); return d ? fmt(parseInt(d, 10) / 100) : '';};
 const newId = () => Math.random().toString(36).slice(2, 10);
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -284,7 +288,8 @@ function proxPag(h) {
 }
 function calc() {
  const h = HOJE(), k = mkey(h), M = S.meses[k] || {}, pg = M.pagos || {}, rc = M.recebidas || {}, fp = M.faturas || {};
- const tem = sum(S.contas.map(c => c.saldo));
+ const uso = c => c.tipo !== 'guardado';
+ const tem = sum(S.contas.filter(uso).map(c => c.saldo)), guardado = sum(S.contas.filter(c => !uso(c)).map(c => c.saldo));
  const pend = S.fixas.filter(f => !pg[f.id]);
  const aPagar = sum(pend.map(f => f.valor));
  const fatura = sum(S.cartoes.map(c => c.fatura));
@@ -293,7 +298,7 @@ function calc() {
  const garantir = sum(recPend.filter(r => r.garantida).map(r => r.valor));
  const possivel = sum(recPend.filter(r => !r.garantida).map(r => r.valor));
  const comp = aPagar + fatura + plan, livre = r2(tem + garantir - comp), P = proxPag(h);
- return {h, k, M, pg, rc, fp, tem, pend, aPagar, fatura, plan, recPend, garantir, possivel, comp, livre, P, porDia: livre / P.dias};
+ return {h, k, M, pg, rc, fp, tem, guardado, pend, aPagar, fatura, plan, recPend, garantir, possivel, comp, livre, P, porDia: livre / P.dias};
 }
 
 // ================= FORMULÁRIOS =================
@@ -302,11 +307,12 @@ function mesesOpts(sel) {const h = HOJE(); let o = ''; for (let i = 0; i < 12; i
 function fieldHtml(f, val) {
  const [k, l, t, o = {}] = f, id = 'f_' + k;
  let inp;
- if (t === 'money') inp = `<input id="${id}" name="${k}" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${val === undefined || val === '' ? '' : fmt(val)}">`;
+ if (t === 'money') inp = `<input id="${id}" name="${k}" inputmode="numeric" data-money autocomplete="off" placeholder="0,00" value="${val === undefined || val === '' ? '' : fmt(Math.abs(val))}">` +
+  (o.neg ? `<label class="neg"><input type="checkbox" name="${k}_neg" ${val < 0 ? 'checked' : ''}> Saldo negativo (cheque especial)</label>` : '');
  else if (t === 'day') inp = `<input id="${id}" name="${k}" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="1 a 31" value="${val ?? ''}">`;
  else if (t === 'sel') inp = `<select id="${id}" name="${k}">${o.opts.map(([v, lb]) => `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(lb)}</option>`).join('')}</select>`;
  else if (t === 'month') inp = `<select id="${id}" name="${k}">${mesesOpts(val)}</select>`;
- else if (t === 'fonte') inp = `<select id="${id}" name="${k}">${S.contas.map(c => `<option value="c:${c.id}" ${val === 'c:' + c.id ? 'selected' : ''}>${esc(c.n)}</option>`).join('')}${o.cartao ? S.cartoes.map(c => `<option value="k:${c.id}" ${val === 'k:' + c.id ? 'selected' : ''}>Cartão ${esc(c.n)}</option>`).join('') : ''}</select>`;
+ else if (t === 'fonte') inp = `<select id="${id}" name="${k}">${S.contas.slice().sort((a, b) => (a.tipo === 'guardado') - (b.tipo === 'guardado')).map(c => `<option value="c:${c.id}" ${val === 'c:' + c.id ? 'selected' : ''}>${esc(c.n)}${c.tipo === 'guardado' ? ' (guardado)' : ''}</option>`).join('')}${o.cartao ? S.cartoes.map(c => `<option value="k:${c.id}" ${val === 'k:' + c.id ? 'selected' : ''}>Cartão ${esc(c.n)}</option>`).join('') : ''}</select>`;
  else inp = `<input id="${id}" name="${k}" maxlength="40" autocomplete="off" placeholder="${esc(o.ph || '')}" value="${esc(val ?? '')}">`;
  return `<label for="${id}">${esc(l)}</label>${inp}<div class="err" id="e_${k}"></div>`;
 }
@@ -317,9 +323,9 @@ function readForm(form, fields) {
   const raw = el.value.trim();
   if (t === 'text') {if (!raw) msg = 'Preencha este campo.'; out[k] = raw;}
   else if (t === 'money') {
-   const v = num(raw);
+   let v = num(raw); if (o.neg && form.elements[k + '_neg']?.checked) v = -Math.abs(v);
    if (!raw) {if (o.zero || o.neg) out[k] = 0; else msg = 'Digite o valor.';}
-   else if (isNaN(v)) msg = 'Valor inválido. Exemplo: 1500,00';
+   else if (isNaN(v)) msg = 'Valor inválido. Digite só os números: 150000 = 1.500,00';
    else if (v < 0 && !o.neg) msg = 'O valor não pode ser negativo.';
    else if (v === 0 && !o.zero && !o.neg) msg = 'Digite um valor maior que zero.';
    else {out[k] = r2(v); if (Math.abs(v) >= 100000) big = true;}
@@ -357,20 +363,22 @@ document.addEventListener('submit', e => {
 document.addEventListener('keydown', e => {
  if (e.key === 'Escape' && !$('sheet').hidden) {closeSheet(); return;}
  const i = e.target; if (e.key !== 'Enter' || !i.form || i.tagName === 'TEXTAREA' || i.tagName === 'BUTTON') return;
- const els = [...i.form.elements].filter(x => (x.tagName === 'INPUT' || x.tagName === 'SELECT') && !x.disabled && x.type !== 'hidden');
+ const els = [...i.form.elements].filter(x => (x.tagName === 'INPUT' || x.tagName === 'SELECT') && !x.disabled && x.type !== 'hidden' && x.type !== 'checkbox');
  const n = els.indexOf(i);
- if (i.inputMode === 'decimal' && i.value.trim() && !isNaN(num(i.value))) i.value = fmt(num(i.value));
  if (n > -1 && n < els.length - 1) {e.preventDefault(); els[n + 1].focus();}
 });
-document.addEventListener('focusout', e => {const i = e.target; if (i.inputMode === 'decimal' && i.value.trim() && !isNaN(num(i.value))) i.value = fmt(num(i.value));});
+document.addEventListener('input', e => {const i = e.target; if (!i.matches || !i.matches('[data-money]')) return; i.value = mask(i.value); try {i.setSelectionRange(i.value.length, i.value.length);} catch (x) {} const f = i.form; if (f) f.dataset.big = '';});
+// Ao entrar num campo que já tem valor, o primeiro número digitado substitui o valor (como no app do banco).
+document.addEventListener('focusin', e => {const i = e.target; if (i.matches && i.matches('[data-money]') && i.value) {i.dataset.fresh = '1'; setTimeout(() => {try {i.setSelectionRange(0, i.value.length);} catch (x) {}}, 0);}});
+document.addEventListener('beforeinput', e => {const i = e.target; if (!i.matches || !i.matches('[data-money]')) return; if (i.dataset.fresh === '1' && e.inputType && e.inputType.startsWith('insert')) i.value = ''; i.dataset.fresh = '';});
 $('sheet').addEventListener('click', e => {if (e.target.id === 'sheet') closeSheet();});
 let toastT;
 function toast(t) {$('toast').textContent = t; clearTimeout(toastT); toastT = setTimeout(() => $('toast').textContent = '', 3500);}
 
 // ================= CADASTROS =================
 const KINDS = {
- contas: {t: 'Contas e carteira', um: 'conta ou carteira', f: [['n', 'Nome', 'text', {ph: 'Ex.: Nubank, Carteira (dinheiro)'}], ['saldo', 'Saldo hoje', 'money', {neg: true}]],
-  line: c => ['', brl(c.saldo)], dica: 'Inclua a carteira com o dinheiro em notas. Saldo negativo (cheque especial) pode.'},
+ contas: {t: 'Contas e carteira', um: 'conta ou carteira', f: [['n', 'Nome', 'text', {ph: 'Ex.: Nubank, Carteira, Caixinha'}], ['tipo', 'Que dinheiro é esse?', 'sel', {opts: [['uso', 'Conta de uso (dinheiro do mês)'], ['guardado', 'Guardado (caixinha, poupança)']]}], ['saldo', 'Saldo hoje', 'money', {neg: true}]],
+  line: c => [c.tipo === 'guardado' ? 'guardado · fora da sobra' : 'conta de uso', brl(c.saldo)], dica: 'Inclua a carteira (dinheiro em notas) e também caixinhas e poupança. O dinheiro guardado aparece à parte e não entra no quanto dá para gastar.'},
  cartoes: {t: 'Cartões de crédito', um: 'cartão', f: [['n', 'Nome', 'text', {ph: 'Ex.: Nubank'}], ['fecha', 'Dia que a fatura fecha', 'day'], ['vence', 'Dia que a fatura vence', 'day'], ['fatura', 'Fatura atual (o que já gastou e não pagou)', 'money', {zero: true}]],
   line: c => [`fecha dia ${c.fecha} · vence dia ${c.vence}`, brl(c.fatura)], dica: 'A fatura atual está no app do banco. Ela conta como dinheiro já gasto.'},
  fixas: {t: 'Contas fixas do mês', um: 'conta fixa', f: [['n', 'Nome', 'text', {ph: 'Ex.: Academia'}], ['valor', 'Valor', 'money'], ['dia', 'Dia de vencimento', 'day']],
@@ -382,7 +390,7 @@ const KINDS = {
 };
 function itemForm(kind, id, after) {
  const K = KINDS[kind], it = S[kind].find(x => x.id === id);
- const vals = it ? {...it, garantida: it.garantida ? '1' : '0'} : {mes: mkey(HOJE()), garantida: '1'};
+ const vals = it ? {...it, garantida: it.garantida ? '1' : '0', tipo: it.tipo || 'uso'} : {mes: mkey(HOJE()), garantida: '1', tipo: 'uso'};
  openSheet(it ? 'Editar ' + K.um : 'Novo: ' + K.um, `<p class="muted">${K.dica}</p>` + K.f.map(f => fieldHtml(f, vals[f[0]])).join('') +
   (it ? `<button type="button" class="btn danger wide" style="margin-top:22px" data-del="${kind}:${id}">Excluir</button>` : ''), 'Salvar', form => {
   const r = readForm(form, K.f); if (!r.ok) return;
@@ -465,7 +473,7 @@ function desfazer(t, msg, fn) {
 }
 function conferir() {
  if (precisaConta()) return;
- const F = [...S.contas.map(c => ['c_' + c.id, 'Saldo em ' + c.n, 'money', {neg: true}]), ...S.cartoes.map(c => ['k_' + c.id, 'Fatura atual do cartão ' + c.n, 'money', {zero: true}])];
+ const F = [...S.contas.map(c => ['c_' + c.id, 'Saldo em ' + c.n + (c.tipo === 'guardado' ? ' (guardado)' : ''), 'money', {neg: true}]), ...S.cartoes.map(c => ['k_' + c.id, 'Fatura atual do cartão ' + c.n, 'money', {zero: true}])];
  const val = k => {const id = k.slice(2); return k[0] === 'c' ? S.contas.find(c => c.id === id).saldo : S.cartoes.find(c => c.id === id).fatura;};
  openSheet('Conferir saldos', `<p class="muted">Copie os valores dos apps dos bancos.</p>` + F.map(f => fieldHtml(f, val(f[0]))).join(''), 'Salvar saldos', form => {
   const r = readForm(form, F); if (!r.ok) return;
@@ -501,6 +509,7 @@ function vInicio() {
   ${salarioHoje ? `<div class="alert">Hoje é dia de pagamento. Quando cair, toque em <b>Recebi</b>.</div>` : ''}
   <div class="split"><div class="t1">Você tem<b class="fit">${brl(c.tem)}</b></div><div class="t2">Comprometido<b class="fit">${brl(c.comp)}</b></div><div class="t3">A receber<b class="fit">${brl(c.garantir)}</b></div></div>
   ${c.possivel > 0 ? `<div class="extra">Se a renda possível entrar, sobra mais ${brl(c.possivel)}.</div>` : ''}
+  ${c.guardado ? `<div class="extra">Guardado (caixinhas e poupança, fora da sobra): <b>${brl(c.guardado)}</b></div>` : ''}
   <div class="cta"><button class="btn" data-act="conferir">Conferir saldos</button><button class="btn alt" data-act="receber">Recebi</button></div>
  </div></section>
  <section><h2>O que está comprometido</h2>
