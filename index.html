@@ -83,6 +83,15 @@ main{padding:0 16px calc(110px + env(safe-area-inset-bottom))}
 .rowbar .lbl{display:flex;justify-content:space-between;gap:8px;font-size:14px}
 .tag{font-size:12px;padding:2px 8px;border-radius:99px;background:var(--obg);color:var(--o);font-weight:700;white-space:nowrap}
 .tag.g{background:var(--gbg);color:var(--g)}
+.tag.r{background:var(--rbg);color:var(--r)}
+.bg-g2{background:#2d7a46}
+.bar i.g{background:#3f9a59}
+.mnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:16px;background:var(--card);border-radius:14px;padding:4px}
+.mnav b{font-size:18px}
+.mnav button{width:48px;height:48px;border:0;background:var(--k1);border-radius:12px;font-size:26px;line-height:1;color:var(--ink)}
+.mnav button:disabled{opacity:.3}
+.mstat{display:flex;align-items:center;gap:10px;margin:10px 0 0;min-height:32px}
+.itb{background:none;border:0;padding:0;text-align:left;min-height:44px;color:inherit;font:inherit;cursor:pointer}
 .add{width:100%;min-height:48px;margin-top:12px;border:2px dashed var(--line);background:none;border-radius:12px;font-weight:700;color:var(--mut)}
 .empty{padding:16px 0;color:var(--mut);font-size:15px}
 
@@ -206,15 +215,30 @@ const ic = {
  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
  card: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>',
  plan: '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>',
+ pig: '<path d="M19 10c0-3.3-3.1-6-7-6S5 6.7 5 10c0 1.9 1 3.6 2.6 4.7L8 18h3v-2h2v2h3l.6-3.3c.9-.6 1.6-1.3 2-2.2H21v-3h-2z"/><circle cx="15" cy="9" r=".8"/>',
  more: '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
  ok: '<path d="M5 12l5 5 9-10"/>'};
 const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ic[k]}</svg>`;
 
 // ================= DADOS =================
-const blank = () => ({v: 1, diaPag: 1, contas: [], cartoes: [], fixas: [], receitas: [], planejados: [], meses: {}, melhorias: [], onboard: false});
+// Cada item cadastrado (conta fixa, receita, reserva) é um MODELO. Cada mês nasce como cópia do modelo
+// e pode ter ajustes próprios (valor e dia) em meses[mês].aj — como no regime de competência.
+const blank = () => ({v: 2, diaPag: 1, inicio: '', contas: [], cartoes: [], fixas: [], receitas: [], reservas: [], planejados: [], meses: {}, melhorias: [], ultimaConf: null, onboard: false});
 const norm = d => {const b = blank(); for (const k in b) if (d && d[k] !== undefined) b[k] = d[k]; return b;};
-let S = blank(), USER = null, tab = 'inicio';
-const mes = k => (S.meses[k] ||= {pagos: {}, recebidas: {}, faturas: {}, outros: []});
+let S = blank(), USER = null, tab = 'inicio', VK = '';
+const HK = () => mkey(HOJE());
+const addM = (k, n) => {const [y, m] = k.split('-').map(Number); return mkey(new Date(y, m - 1 + n, 1));};
+const M0 = k => S.meses[k] || {};
+const mes = k => {const m = (S.meses[k] ||= {}); for (const x of ['pagos', 'recebidas', 'faturas', 'aj']) m[x] ||= {}; m.outros ||= []; m.guard ||= []; return m;};
+const ativo = (it, k) => (!it.desde || it.desde <= k) && (!it.ate || it.ate >= k) && (!S.inicio || k >= S.inicio);
+const ajDe = (k, id) => (M0(k).aj || {})[id] || {};
+const valorDe = (it, k) => ajDe(k, it.id).valor ?? it.valor;
+const diaDe = (it, k) => ajDe(k, it.id).dia ?? (it.dia ?? it.vence);
+const ehUso = c => c.tipo !== 'guardado';
+const totais = () => ({uso: r2(sum(S.contas.filter(ehUso).map(c => c.saldo))), fat: r2(sum(S.cartoes.map(c => c.fatura)))});
+// Movimentos registrados desde a última conferência (para a conciliação de domingo).
+function movConta(c, d) {if (S.ultimaConf && c && ehUso(c)) S.ultimaConf.fluxoUso = r2((S.ultimaConf.fluxoUso || 0) + d);}
+function movCartao(d) {if (S.ultimaConf) S.ultimaConf.fluxoFat = r2((S.ultimaConf.fluxoFat || 0) + d);}
 
 // ================= ARMAZENAMENTO =================
 // Modo demonstração: guarda só neste aparelho. Modo real: Firebase (login + Firestore).
@@ -278,32 +302,70 @@ addEventListener('offline', () => setSync('sem internet'));
 const commit = () => {render(); Store.save();};
 
 // ================= CÁLCULOS (olhar de contador) =================
+// Em que mês vence a fatura atual de cada cartão: no mês atual, ou no seguinte se a deste mês já foi paga.
+function mesFatura(c) {let k = HK(); if ((M0(k).faturas || {})[c.id]) k = addM(k, 1); return S.inicio && k < S.inicio ? S.inicio : k;}
+// O que pertence a um mês: receitas, contas fixas, faturas, reservas e planejados.
+function linhas(k) {
+ const M = M0(k), pg = M.pagos || {}, rc = M.recebidas || {}, fp = M.faturas || {};
+ const fixas = S.fixas.filter(f => ativo(f, k)).map(f => ({it: f, v: pg[f.id] ? pg[f.id].valor : valorDe(f, k), dia: diaDe(f, k), feito: pg[f.id]})).sort((a, b) => a.dia - b.dia);
+ const receitas = S.receitas.filter(r => ativo(r, k)).map(r => ({it: r, v: rc[r.id] ? rc[r.id].valor : valorDe(r, k), dia: diaDe(r, k), feito: rc[r.id]})).sort((a, b) => a.dia - b.dia);
+ const faturas = S.cartoes.map(c => {const p = fp[c.id], dia = diaDe(c, k);
+  if (p) return {it: c, v: p.valor, dia, feito: p};
+  if (k === mesFatura(c)) return {it: c, v: c.fatura, dia};
+  return null;}).filter(Boolean);
+ const guard = M.guard || [];
+ const reservas = S.reservas.filter(r => ativo(r, k)).map(r => {const meta = valorDe(r, k), g = r2(sum(guard.filter(x => x.res === r.id && x.valor > 0).map(x => x.valor)));
+  return {it: r, meta, g, falta: r2(Math.max(0, meta - g))};});
+ const planejados = S.planejados.filter(p => p.mes === k);
+ return {fixas, receitas, faturas, reservas, planejados, guard};
+}
+// Próximo pagamento: o dia da maior receita garantida em cada mês (pode mudar mês a mês).
 function proxPag(h) {
- const dim = (y, m) => new Date(y, m + 1, 0).getDate();
- let y = h.getFullYear(), m = h.getMonth(), day = Math.min(S.diaPag, dim(y, m));
- const hojeE = h.getDate() === day;
- if (h.getDate() >= day) {m++; if (m > 11) {m = 0; y++;} day = Math.min(S.diaPag, dim(y, m));}
- const p = new Date(y, m, day), h0 = new Date(h.getFullYear(), h.getMonth(), h.getDate());
+ const k = HK(), d = h.getDate();
+ const main = S.receitas.filter(r => r.garantida && !r.ate).sort((a, b) => b.valor - a.valor)[0];
+ const diaEm = kk => {const [y, m] = kk.split('-').map(Number); return Math.min(main ? diaDe(main, kk) : S.diaPag, new Date(y, m, 0).getDate());};
+ const recebido = main && (M0(k).recebidas || {})[main.id];
+ let kk = k, dia = diaEm(k);
+ const hojeE = !!main && !recebido && dia === d && (!S.inicio || k >= S.inicio);
+ if (recebido || d >= dia || (S.inicio && k < S.inicio)) {kk = addM(k, 1); dia = diaEm(kk);}
+ if (hojeE) {kk = k; dia = d;}
+ const [y, m] = kk.split('-').map(Number), p = new Date(y, m - 1, dia), h0 = new Date(h.getFullYear(), h.getMonth(), h.getDate());
  return {data: p, dias: Math.max(1, Math.round((p - h0) / 864e5)), hojeE};
 }
+// Sobra de verdade agora = contas de uso + receitas garantidas do mês − contas não pagas − fatura do cartão − planejados − reservas a guardar.
 function calc() {
- const h = HOJE(), k = mkey(h), M = S.meses[k] || {}, pg = M.pagos || {}, rc = M.recebidas || {}, fp = M.faturas || {};
- const uso = c => c.tipo !== 'guardado';
- const tem = sum(S.contas.filter(uso).map(c => c.saldo)), guardado = sum(S.contas.filter(c => !uso(c)).map(c => c.saldo));
- const pend = S.fixas.filter(f => !pg[f.id]);
- const aPagar = sum(pend.map(f => f.valor));
- const fatura = sum(S.cartoes.map(c => c.fatura));
- const plan = sum(S.planejados.filter(p => p.mes <= k && !p.feito).map(p => p.valor));
- const recPend = S.receitas.filter(r => !rc[r.id]);
- const garantir = sum(recPend.filter(r => r.garantida).map(r => r.valor));
- const possivel = sum(recPend.filter(r => !r.garantida).map(r => r.valor));
- const comp = aPagar + fatura + plan, livre = r2(tem + garantir - comp), P = proxPag(h);
- return {h, k, M, pg, rc, fp, tem, guardado, pend, aPagar, fatura, plan, recPend, garantir, possivel, comp, livre, P, porDia: livre / P.dias};
+ const h = HOJE(), k = HK(), L = linhas(k);
+ const {uso: tem, fat: fatura} = totais(), guardado = r2(sum(S.contas.filter(c => !ehUso(c)).map(c => c.saldo)));
+ const aPagar = r2(sum(L.fixas.filter(x => !x.feito).map(x => x.v)));
+ const plan = r2(sum(S.planejados.filter(p => p.mes <= k && !p.feito).map(p => p.valor)));
+ const reservar = r2(sum(L.reservas.map(r => r.falta)));
+ const recPend = L.receitas.filter(x => !x.feito);
+ const garantir = r2(sum(recPend.filter(x => x.it.garantida).map(x => x.v)));
+ const possivel = r2(sum(recPend.filter(x => !x.it.garantida).map(x => x.v)));
+ const comp = r2(aPagar + fatura + plan + reservar), livre = r2(tem + garantir - comp), P = proxPag(h);
+ return {h, k, L, tem, guardado, aPagar, fatura, plan, reservar, recPend, garantir, possivel, comp, livre, P, porDia: livre / P.dias};
+}
+// Previsão de um mês futuro: começa com a sobra do mês anterior, soma o que entra e tira o que sai.
+function projecao(j) {
+ let saldo = calc().livre, res = null;
+ for (let k = addM(HK(), 1); k <= j; k = addM(k, 1)) {
+  const L = linhas(k);
+  const ent = r2(sum(L.receitas.filter(x => x.it.garantida && !x.feito).map(x => x.v)));
+  const sai = r2(sum(L.fixas.filter(x => !x.feito).map(x => x.v)) + sum(L.reservas.map(r => r.falta)) + sum(L.planejados.filter(p => !p.feito).map(p => p.valor)));
+  res = {inicio: saldo, ent, sai, fim: r2(saldo + ent - sai)}; saldo = res.fim;
+ }
+ return res;
+}
+// Fechamento de um mês que já passou (ou do mês atual até agora).
+function fechamento(k) {
+ const M = M0(k), v = o => sum(Object.values(o || {}).map(x => x.valor));
+ return {recebido: r2(v(M.recebidas) + sum((M.outros || []).map(x => x.valor))), pago: r2(v(M.pagos) + v(M.faturas)),
+  guardado: r2(sum((M.guard || []).map(x => x.valor))), planejados: r2(sum(S.planejados.filter(p => p.mes === k && p.feito).map(p => p.real)))};
 }
 
 // ================= FORMULÁRIOS =================
 // Tipos: text, money, day, sel, month, fonte (conta ou cartão)
-function mesesOpts(sel) {const h = HOJE(); let o = ''; for (let i = 0; i < 12; i++) {const k = mkey(new Date(h.getFullYear(), h.getMonth() + i, 1)); o += `<option value="${k}" ${k === sel ? 'selected' : ''}>${mlabel(k)}</option>`;} return o;}
+function mesesOpts(sel) {let o = ''; for (let k = minMes(), n = 0; k <= maxMes() && n < 40; k = addM(k, 1), n++) o += `<option value="${k}" ${k === sel ? 'selected' : ''}>${mlabel(k)}</option>`; return o;}
 function fieldHtml(f, val) {
  const [k, l, t, o = {}] = f, id = 'f_' + k;
  let inp;
@@ -311,6 +373,7 @@ function fieldHtml(f, val) {
   (o.neg ? `<label class="neg"><input type="checkbox" name="${k}_neg" ${val < 0 ? 'checked' : ''}> Saldo negativo (cheque especial)</label>` : '');
  else if (t === 'day') inp = `<input id="${id}" name="${k}" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="1 a 31" value="${val ?? ''}">`;
  else if (t === 'sel') inp = `<select id="${id}" name="${k}">${o.opts.map(([v, lb]) => `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(lb)}</option>`).join('')}</select>`;
+ else if (t === 'caixinha') inp = `<select id="${id}" name="${k}">${caixinhaOpts().map(([v, lb]) => `<option value="${esc(v)}" ${String(v) === String(val ?? '') ? 'selected' : ''}>${esc(lb)}</option>`).join('')}</select>`;
  else if (t === 'month') inp = `<select id="${id}" name="${k}">${mesesOpts(val)}</select>`;
  else if (t === 'fonte') inp = `<select id="${id}" name="${k}">${S.contas.slice().sort((a, b) => (a.tipo === 'guardado') - (b.tipo === 'guardado')).map(c => `<option value="c:${c.id}" ${val === 'c:' + c.id ? 'selected' : ''}>${esc(c.n)}${c.tipo === 'guardado' ? ' (guardado)' : ''}</option>`).join('')}${o.cartao ? S.cartoes.map(c => `<option value="k:${c.id}" ${val === 'k:' + c.id ? 'selected' : ''}>Cartão ${esc(c.n)}</option>`).join('') : ''}</select>`;
  else inp = `<input id="${id}" name="${k}" maxlength="40" autocomplete="off" placeholder="${esc(o.ph || '')}" value="${esc(val ?? '')}">`;
@@ -349,13 +412,13 @@ let onSubmit = null;
 function openSheet(title, body, submitLabel, cb, extra = '') {
  onSubmit = cb;
  $('panel').innerHTML = `<button class="close" data-close aria-label="Fechar">×</button><h3>${title}</h3>
-  <form id="sf" novalidate>${body}${cb ? `<div class="cta"><button class="btn" type="submit">${submitLabel}</button></div>` : ''}</form>${extra}`;
+  <form id="sf" novalidate>${body}${cb ? `<div class="cta">${(Array.isArray(submitLabel) ? submitLabel : [[submitLabel, '']]).map(([l, v, c]) => `<button class="btn ${c || ''}" type="submit" name="scope" value="${v}">${l}</button>`).join('')}</div>` : ''}</form>${extra}`;
  $('sheet').hidden = false;
  const f = $('panel').querySelector('input,textarea'); if (f && cb && (matchMedia('(hover:hover)').matches || !f.value)) f.focus();
 }
 function closeSheet() {$('sheet').hidden = true; $('panel').innerHTML = ''; onSubmit = null;}
 document.addEventListener('submit', e => {
- if (e.target.id === 'sf') {e.preventDefault(); onSubmit && onSubmit(e.target);}
+ if (e.target.id === 'sf') {e.preventDefault(); onSubmit && onSubmit(e.target, (e.submitter && e.submitter.value) || 'mes');}
  if (e.target.id === 'af') {e.preventDefault(); authSubmit(e.target);}
  if (e.target.id === 'obf') {e.preventDefault(); obSubmit(e.target);}
 });
@@ -379,23 +442,32 @@ function toast(t) {$('toast').textContent = t; clearTimeout(toastT); toastT = se
 const KINDS = {
  contas: {t: 'Contas e carteira', um: 'conta ou carteira', f: [['n', 'Nome', 'text', {ph: 'Ex.: Nubank, Carteira, Caixinha'}], ['tipo', 'Que dinheiro é esse?', 'sel', {opts: [['uso', 'Conta de uso (dinheiro do mês)'], ['guardado', 'Guardado (caixinha, poupança)']]}], ['saldo', 'Saldo hoje', 'money', {neg: true}]],
   line: c => [c.tipo === 'guardado' ? 'guardado · fora da sobra' : 'conta de uso', brl(c.saldo)], dica: 'Inclua a carteira (dinheiro em notas) e também caixinhas e poupança. O dinheiro guardado aparece à parte e não entra no quanto dá para gastar.'},
- cartoes: {t: 'Cartões de crédito', um: 'cartão', f: [['n', 'Nome', 'text', {ph: 'Ex.: Nubank'}], ['fecha', 'Dia que a fatura fecha', 'day'], ['vence', 'Dia que a fatura vence', 'day'], ['fatura', 'Fatura atual (o que já gastou e não pagou)', 'money', {zero: true}]],
+ cartoes: {t: 'Cartões de crédito', um: 'cartão', f: [['n', 'Nome', 'text', {ph: 'Ex.: Nubank'}], ['fecha', 'Dia que a fatura fecha', 'day'], ['vence', 'Dia que a fatura costuma vencer', 'day'], ['fatura', 'Fatura atual (o que já gastou e não pagou)', 'money', {zero: true}]],
   line: c => [`fecha dia ${c.fecha} · vence dia ${c.vence}`, brl(c.fatura)], dica: 'A fatura atual está no app do banco. Ela conta como dinheiro já gasto.'},
- fixas: {t: 'Contas fixas do mês', um: 'conta fixa', f: [['n', 'Nome', 'text', {ph: 'Ex.: Academia'}], ['valor', 'Valor', 'money'], ['dia', 'Dia de vencimento', 'day']],
-  line: c => [`vence dia ${c.dia}`, brl(c.valor)], dica: 'Contas que se repetem todo mês. A fatura do cartão não entra aqui: ela já vem do cadastro de cartões.'},
- receitas: {t: 'Receitas', um: 'receita', f: [['n', 'Nome', 'text', {ph: 'Ex.: Salário'}], ['valor', 'Valor', 'money'], ['dia', 'Dia que cai', 'day'], ['garantida', 'Tipo', 'sel', {opts: [['1', 'Garantida (sempre entra)'], ['0', 'Possível (pode não entrar)']]}]],
-  line: c => [`dia ${c.dia} · ${c.garantida ? 'garantida' : 'possível'}`, brl(c.valor)], dica: 'Só as garantidas entram na conta do quanto sobra. As possíveis aparecem à parte.'},
+ fixas: {t: 'Contas fixas', um: 'conta fixa', f: [['n', 'Nome', 'text', {ph: 'Ex.: Academia'}], ['valor', 'Valor de costume', 'money'], ['dia', 'Dia de costume do vencimento', 'day']],
+  line: c => [`vence dia ${c.dia}`, brl(c.valor)], dica: 'Contas que se repetem todo mês. Se em algum mês o valor ou o dia mudar, você ajusta só aquele mês na aba Mês. A fatura do cartão não entra aqui.'},
+ receitas: {t: 'Receitas', um: 'receita', f: [['n', 'Nome', 'text', {ph: 'Ex.: Salário'}], ['valor', 'Valor de costume', 'money'], ['dia', 'Dia de costume', 'day'], ['garantida', 'Tipo', 'sel', {opts: [['1', 'Garantida (sempre entra)'], ['0', 'Possível (pode não entrar)']]}]],
+  line: c => [`dia ${c.dia} · ${c.garantida ? 'garantida' : 'possível'}`, brl(c.valor)], dica: 'Só as garantidas entram na conta do quanto sobra. Se o dia ou o valor mudar em algum mês, ajuste na aba Mês.'},
+ reservas: {t: 'Reservas', um: 'reserva', f: [['n', 'Nome da reserva', 'text', {ph: 'Ex.: Emergência, Viagem, Imprevistos'}], ['valor', 'Quanto guardar por mês', 'money', {zero: true}], ['conta', 'Fica em qual caixinha', 'caixinha']],
+  line: c => ['por mês', brl(c.valor)], dica: 'Guardar primeiro: a meta do mês sai do quanto dá para gastar. Quando você guarda, o dinheiro vai da conta para a caixinha.'},
  planejados: {t: 'Planejados', um: 'planejado', f: [['n', 'O que é', 'text', {ph: 'Ex.: Presente de Natal'}], ['valor', 'Valor estimado', 'money'], ['mes', 'Mês', 'month']],
   line: c => [mlabel(c.mes), brl(c.valor)], dica: 'Compras e pagamentos que você já sabe que vêm.'}
 };
+const caixinhaOpts = () => [...S.contas.filter(c => !ehUso(c)).map(c => [c.id, c.n]), ['novo', 'Criar caixinha nova para esta reserva'], ['', 'Ainda não sei']];
+// Cadastro geral (cria item novo ou edita o cadastro). Itens novos de mês começam no mês que está aberto.
 function itemForm(kind, id, after) {
  const K = KINDS[kind], it = S[kind].find(x => x.id === id);
- const vals = it ? {...it, garantida: it.garantida ? '1' : '0', tipo: it.tipo || 'uso'} : {mes: mkey(HOJE()), garantida: '1', tipo: 'uso'};
+ const vals = it ? {...it, garantida: it.garantida ? '1' : '0', tipo: it.tipo || 'uso'} : {mes: VK || HK(), garantida: '1', tipo: 'uso', conta: (S.contas.find(c => !ehUso(c)) || {}).id || 'novo'};
+ const before = totais();
  openSheet(it ? 'Editar ' + K.um : 'Novo: ' + K.um, `<p class="muted">${K.dica}</p>` + K.f.map(f => fieldHtml(f, vals[f[0]])).join('') +
   (it ? `<button type="button" class="btn danger wide" style="margin-top:22px" data-del="${kind}:${id}">Excluir</button>` : ''), 'Salvar', form => {
   const r = readForm(form, K.f); if (!r.ok) return;
   const v = r.v; if (kind === 'receitas') v.garantida = v.garantida === '1';
-  if (it) Object.assign(it, v); else S[kind].push({id: newId(), ...v, ...(kind === 'planejados' ? {feito: false} : {})});
+  if (kind === 'reservas' && v.conta === 'novo') {const c = {id: newId(), n: 'Caixinha ' + v.n, tipo: 'guardado', saldo: 0}; S.contas.push(c); v.conta = c.id;}
+  if (it) Object.assign(it, v);
+  else S[kind].push({id: newId(), ...v, ...(kind === 'planejados' ? {feito: false} : {}), ...(['fixas', 'receitas', 'reservas'].includes(kind) ? {desde: S.onboard ? VK : S.inicio} : {})});
+  // Mudar saldo ou fatura pelo cadastro não é gasto: ajusta a base da conferência.
+  const after2 = totais(); if (S.ultimaConf) {S.ultimaConf.uso = r2(S.ultimaConf.uso + after2.uso - before.uso); S.ultimaConf.fat = r2(S.ultimaConf.fat + after2.fat - before.fat);}
   closeSheet(); commit(); toast(it ? 'Alterado.' : 'Salvo.'); after && after();
  });
 }
@@ -404,81 +476,167 @@ function listSheet(kind) {
  openSheet(K.t, `<p class="muted">${K.dica}</p><div class="card">${S[kind].length ? S[kind].map(c => {const [s, a] = K.line(c); return `<div class="item"><div class="nm">${esc(c.n)}${s ? `<small>${esc(s)}</small>` : ''}</div><span class="amt">${a}</span><button type="button" class="edit" data-edit="${kind}:${c.id}">Editar</button></div>`;}).join('') : '<p class="empty">Nada cadastrado ainda.</p>'}</div>
   <button type="button" class="add" data-new="${kind}">+ Adicionar ${K.um}</button>`, '', null);
 }
+// Ajuste de um item num mês: muda valor e dia só neste mês, ou neste e nos próximos.
+function itemMes(kind, id) {
+ const k = VK, it = S[kind].find(x => x.id === id); if (!it) return;
+ if (kind === 'planejados') return itemForm('planejados', id);
+ const nome = kind === 'cartoes' ? 'Fatura ' + it.n : it.n;
+ const F = kind === 'cartoes'
+  ? [['fatura', 'Fatura atual', 'money', {zero: true}], ['dia', `Vence em que dia de ${mlabel(k)}?`, 'day']]
+  : kind === 'reservas'
+  ? [['n', 'Nome', 'text'], ['valor', `Meta de ${mlabel(k)}`, 'money', {zero: true}]]
+  : [['n', 'Nome', 'text'], ['valor', `Valor em ${mlabel(k)}`, 'money', {zero: true}], ['dia', kind === 'fixas' ? `Vence em que dia de ${mlabel(k)}?` : `Cai em que dia de ${mlabel(k)}?`, 'day'],
+     ...(kind === 'receitas' ? [['garantida', 'Tipo', 'sel', {opts: [['1', 'Garantida (sempre entra)'], ['0', 'Possível (pode não entrar)']]}]] : [])];
+ const vals = {n: it.n, valor: valorDe(it, k), dia: diaDe(it, k), fatura: it.fatura, garantida: it.garantida ? '1' : '0'};
+ const before = totais();
+ openSheet(esc(nome), `<p class="muted">Use 0 se não tiver em ${mlabel(k)}. O nome e o tipo valem para todos os meses.</p>` + F.map(f => fieldHtml(f, vals[f[0]])).join('') +
+  (kind === 'cartoes' ? `<button type="button" class="link" data-edit="cartoes:${id}">Editar o cartão (nome, fechamento)</button>` :
+   `<button type="button" class="btn danger wide" style="margin-top:22px" data-delmes="${kind}:${id}">Excluir a partir de ${mlabel(k)}</button>`),
+  [[`Só em ${mlabel(k)}`, 'mes'], ['Neste e nos próximos', 'prox', 'alt']], (form, scope) => {
+  const r = readForm(form, F); if (!r.ok) return;
+  const v = r.v;
+  if (v.n) it.n = v.n; if (kind === 'receitas') it.garantida = v.garantida === '1';
+  if (kind === 'cartoes') it.fatura = v.fatura;
+  const novo = {}; if ('valor' in v) novo.valor = v.valor; if ('dia' in v) novo.dia = v.dia;
+  const campo = kind === 'cartoes' ? 'vence' : 'dia';
+  if (scope === 'prox') {
+   // Congela os meses anteriores com o valor antigo e muda o modelo daqui em diante.
+   const ini = it.desde || S.inicio || k;
+   for (let m = ini, n = 0; m < k && n < 120; m = addM(m, 1), n++) {const a = mes(m).aj; a[id] = {valor: a[id]?.valor ?? it.valor, dia: a[id]?.dia ?? it[campo]};}
+   for (const m of Object.keys(S.meses)) if (m >= k && S.meses[m].aj) delete S.meses[m].aj[id];
+   if ('valor' in novo) it.valor = novo.valor; if ('dia' in novo) it[campo] = novo.dia;
+  } else mes(k).aj[id] = {...ajDe(k, id), ...novo};
+  const a2 = totais(); if (S.ultimaConf) S.ultimaConf.fat = r2(S.ultimaConf.fat + a2.fat - before.fat);
+  closeSheet(); commit(); toast(scope === 'prox' ? 'Alterado deste mês em diante.' : `Alterado só em ${mlabel(k)}.`);
+ });
+}
+function excluirDesde(kind, id) {
+ const it = S[kind].find(x => x.id === id), k = VK;
+ if ((it.desde || S.inicio || k) >= k) S[kind] = S[kind].filter(x => x.id !== id); else it.ate = addM(k, -1);
+ closeSheet(); commit(); toast(`Excluído a partir de ${mlabel(k)}.`);
+}
 
 // ================= AÇÕES DO MÊS =================
 const contaDe = v => v && v.startsWith('c:') ? S.contas.find(c => c.id === v.slice(2)) : null;
 const cartaoDe = v => v && v.startsWith('k:') ? S.cartoes.find(c => c.id === v.slice(2)) : null;
 const nomeFonte = v => {if (!v) return 'antes do app'; const c = contaDe(v), k = cartaoDe(v); return c ? c.n : k ? 'cartão ' + k.n : 'conta excluída';};
 function precisaConta() {if (!S.contas.length) {toast('Cadastre uma conta primeiro, em Mais.'); return true;} return false;}
+const fUso = 'fonte';
 
 function pagarFixa(f) {
- const {k, pg} = calc();
- if (pg[f.id]) return desfazer(`Desfazer o pagamento de ${esc(f.n)}?`, `${brl(pg[f.id].valor)} voltam para ${esc(nomeFonte(pg[f.id].conta))}.`, () => {
-  const c = contaDe(pg[f.id].conta); if (c) c.saldo = r2(c.saldo + pg[f.id].valor); delete mes(k).pagos[f.id];});
+ const k = VK, p = (M0(k).pagos || {})[f.id];
+ if (p) return desfazer(`Desfazer o pagamento de ${esc(f.n)}?`, p.conta ? `${brl(p.valor)} voltam para ${esc(nomeFonte(p.conta))}.` : 'Ela volta a aparecer como não paga.', () => {
+  const c = contaDe(p.conta); if (c) {c.saldo = r2(c.saldo + p.valor); movConta(c, p.valor);} delete mes(k).pagos[f.id];});
  if (precisaConta()) return;
- const F = [['valor', 'Valor pago', 'money'], ['conta', 'Saiu de qual conta', 'fonte']];
- openSheet(esc(f.n), `<p class="muted">Vence dia ${f.dia}. Previsto: ${brl(f.valor)}.</p>` + F.map(x => fieldHtml(x, x[0] === 'valor' ? f.valor : undefined)).join(''), 'Confirmar pagamento', form => {
+ const F = [['valor', 'Valor pago', 'money'], ['conta', 'Saiu de qual conta', fUso]];
+ openSheet(esc(f.n), `<p class="muted">${mlabel(k)} · vence dia ${diaDe(f, k)}. Previsto: ${brl(valorDe(f, k))}.</p>` + F.map(x => fieldHtml(x, x[0] === 'valor' ? valorDe(f, k) : undefined)).join(''), 'Confirmar pagamento', form => {
   const r = readForm(form, F); if (!r.ok) return;
-  const c = contaDe(r.v.conta); c.saldo = r2(c.saldo - r.v.valor);
+  const c = contaDe(r.v.conta); c.saldo = r2(c.saldo - r.v.valor); movConta(c, -r.v.valor);
   mes(k).pagos[f.id] = {valor: r.v.valor, conta: r.v.conta, em: Date.now()};
   closeSheet(); commit(); toast(`${f.n} paga. Saiu ${brl(r.v.valor)} de ${c.n}.`);
  });
 }
 function pagarFatura(card) {
- const {k, fp} = calc();
- if (fp[card.id]) return desfazer(`Desfazer o pagamento da fatura ${esc(card.n)}?`, fp[card.id].inicial ? 'Ela volta a aparecer como não paga.' : `${brl(fp[card.id].valor)} voltam para ${esc(nomeFonte(fp[card.id].conta))} e para a fatura.`, () => {
-  const p = fp[card.id], c = contaDe(p.conta); if (c) c.saldo = r2(c.saldo + p.valor); card.fatura = r2(card.fatura + (p.abat ?? 0)); delete mes(k).faturas[card.id];});
+ const k = VK, p = (M0(k).faturas || {})[card.id];
+ if (p) return desfazer(`Desfazer o pagamento da fatura ${esc(card.n)}?`, p.inicial ? 'Ela volta a aparecer como não paga.' : `${brl(p.valor)} voltam para ${esc(nomeFonte(p.conta))} e para a fatura.`, () => {
+  const c = contaDe(p.conta); if (c) {c.saldo = r2(c.saldo + p.valor); movConta(c, p.valor);} card.fatura = r2(card.fatura + (p.abat ?? 0)); movCartao(p.abat ?? 0); delete mes(k).faturas[card.id];});
  if (precisaConta()) return;
- const F = [['valor', 'Valor pago', 'money'], ['conta', 'Saiu de qual conta', 'fonte']];
- openSheet('Fatura ' + esc(card.n), `<p class="muted">Vence dia ${card.vence}. Fatura atual: ${brl(card.fatura)}.</p>` + F.map(x => fieldHtml(x, x[0] === 'valor' ? (card.fatura || undefined) : undefined)).join(''), 'Confirmar pagamento', form => {
+ const F = [['valor', 'Valor pago', 'money'], ['conta', 'Saiu de qual conta', fUso]];
+ openSheet('Fatura ' + esc(card.n), `<p class="muted">Vence dia ${diaDe(card, k)}. Fatura atual: ${brl(card.fatura)}.</p>` + F.map(x => fieldHtml(x, x[0] === 'valor' ? (card.fatura || undefined) : undefined)).join(''), 'Confirmar pagamento', form => {
   const r = readForm(form, F); if (!r.ok) return;
-  const c = contaDe(r.v.conta); c.saldo = r2(c.saldo - r.v.valor);
-  const abat = r2(Math.min(card.fatura, r.v.valor)); card.fatura = r2(card.fatura - abat);
+  const c = contaDe(r.v.conta); c.saldo = r2(c.saldo - r.v.valor); movConta(c, -r.v.valor);
+  const abat = r2(Math.min(card.fatura, r.v.valor)); card.fatura = r2(card.fatura - abat); movCartao(-abat);
   mes(k).faturas[card.id] = {valor: r.v.valor, abat, conta: r.v.conta, em: Date.now()};
   closeSheet(); commit(); toast(`Fatura paga. Saiu ${brl(r.v.valor)} de ${c.n}.`);
  });
 }
 function receber(r) {
- const {k, rc} = calc();
- if (r && rc[r.id]) return desfazer(`Desfazer o recebimento de ${esc(r.n)}?`, `${brl(rc[r.id].valor)} saem de ${esc(nomeFonte(rc[r.id].conta))}.`, () => {
-  const c = contaDe(rc[r.id].conta); if (c) c.saldo = r2(c.saldo - rc[r.id].valor); delete mes(k).recebidas[r.id];});
+ const k = r ? VK : HK(), rc = M0(k).recebidas || {};
+ if (r && rc[r.id]) {const p = rc[r.id]; return desfazer(`Desfazer o recebimento de ${esc(r.n)}?`, p.conta ? `${brl(p.valor)} saem de ${esc(nomeFonte(p.conta))}.` : 'Ela volta a aparecer como não recebida.', () => {
+  const c = contaDe(p.conta); if (c) {c.saldo = r2(c.saldo - p.valor); movConta(c, -p.valor);} delete mes(k).recebidas[r.id];});}
  if (precisaConta()) return;
- const pend = S.receitas.filter(x => !rc[x.id]).sort((a, b) => b.garantida - a.garantida);
- const F = [...(r ? [] : [['origem', 'De onde veio', 'sel', {opts: [...pend.map(x => [x.id, x.n]), ['outro', 'Outro recebimento']]}]]), ['valor', 'Valor recebido', 'money'], ['conta', 'Caiu em qual conta', 'fonte']];
- openSheet(r ? 'Recebi: ' + esc(r.n) : 'Recebi dinheiro', F.map(x => fieldHtml(x, x[0] === 'valor' ? (r ? r.valor : (pend[0] && pend[0].valor)) : undefined)).join(''), 'Confirmar', form => {
+ const pend = linhas(k).receitas.filter(x => !x.feito).sort((a, b) => b.it.garantida - a.it.garantida);
+ const F = [...(r ? [] : [['origem', 'De onde veio', 'sel', {opts: [...pend.map(x => [x.it.id, x.it.n]), ['outro', 'Outro recebimento']]}]]), ['valor', 'Valor recebido', 'money'], ['conta', 'Caiu em qual conta', fUso]];
+ const v0 = r ? valorDe(r, k) : (pend[0] && pend[0].v);
+ openSheet(r ? 'Recebi: ' + esc(r.n) : 'Recebi dinheiro', F.map(x => fieldHtml(x, x[0] === 'valor' ? v0 : undefined)).join(''), 'Confirmar', form => {
   const x = readForm(form, F); if (!x.ok) return;
   const antes = calc().livre, c = contaDe(x.v.conta), rid = r ? r.id : x.v.origem;
-  c.saldo = r2(c.saldo + x.v.valor);
+  c.saldo = r2(c.saldo + x.v.valor); movConta(c, x.v.valor);
   if (rid && rid !== 'outro') mes(k).recebidas[rid] = {valor: x.v.valor, conta: x.v.conta, em: Date.now()};
   else mes(k).outros.push({valor: x.v.valor, conta: x.v.conta, em: Date.now()});
   closeSheet(); commit(); toast(`Entrou ${brl(x.v.valor)} em ${c.n}. Sobra: ${brl(antes)} → ${brl(calc().livre)}.`);
  });
- const o = $('f_origem'); if (o) o.addEventListener('change', () => {const p = S.receitas.find(x => x.id === o.value); if (p) $('f_valor').value = fmt(p.valor);});
+ const o = $('f_origem'); if (o) o.addEventListener('change', () => {const p = pend.find(x => x.it.id === o.value); if (p) $('f_valor').value = fmt(p.v);});
 }
 function feitoPlan(p) {
  if (p.feito) return desfazer(`Desfazer “${esc(p.n)}”?`, `${brl(p.real)} voltam para ${esc(nomeFonte(p.fonte))}.`, () => {
-  const c = contaDe(p.fonte), kk = cartaoDe(p.fonte); if (c) c.saldo = r2(c.saldo + p.real); if (kk) kk.fatura = r2(Math.max(0, kk.fatura - p.real)); p.feito = false; delete p.real; delete p.fonte;});
+  const c = contaDe(p.fonte), kk = cartaoDe(p.fonte); if (c) {c.saldo = r2(c.saldo + p.real); movConta(c, p.real);} if (kk) {kk.fatura = r2(Math.max(0, kk.fatura - p.real)); movCartao(-p.real);} p.feito = false; delete p.real; delete p.fonte;});
  if (precisaConta()) return;
  const F = [['real', 'Quanto custou', 'money'], ['fonte', 'Pagou com', 'fonte', {cartao: true}]];
- openSheet(esc(p.n), F.map(x => fieldHtml(x, x[0] === 'real' ? p.valor : undefined)).join(''), 'Confirmar', form => {
+ openSheet(esc(p.n), F.map(x => fieldHtml(x, x[0] === 'real' ? p.valor : undefined)).join('') + `<button type="button" class="link" data-edit="planejados:${p.id}">Editar ou excluir este planejado</button>`, 'Confirmar', form => {
   const r = readForm(form, F); if (!r.ok) return;
   const c = contaDe(r.v.fonte), kk = cartaoDe(r.v.fonte);
-  if (c) c.saldo = r2(c.saldo - r.v.real); if (kk) kk.fatura = r2(kk.fatura + r.v.real);
+  if (c) {c.saldo = r2(c.saldo - r.v.real); movConta(c, -r.v.real);} if (kk) {kk.fatura = r2(kk.fatura + r.v.real); movCartao(r.v.real);}
   Object.assign(p, {feito: true, real: r.v.real, fonte: r.v.fonte});
   closeSheet(); commit(); toast(kk ? `Lançado na fatura do ${kk.n}.` : `Saiu ${brl(r.v.real)} de ${c.n}.`);
  });
 }
+// Guardar e tirar dinheiro de uma reserva: move entre conta de uso e caixinha.
+function guardar(res, tirar) {
+ const k = VK, uso = S.contas.filter(ehUso), cx = S.contas.filter(c => !ehUso(c));
+ if (!uso.length) return toast('Cadastre uma conta de uso primeiro, em Mais.');
+ if (!cx.length) return toast('Cadastre uma caixinha (tipo Guardado) em Mais › Contas, ou edite a reserva.');
+ const L = linhas(k).reservas.find(x => x.it.id === res.id);
+ const opt = (arr, sel) => arr.map(c => [c.id, c.n]);
+ const F = [['valor', tirar ? 'Quanto tirou' : 'Quanto guardou', 'money'],
+  ['de', tirar ? 'Saiu de qual caixinha' : 'Saiu de qual conta', 'sel', {opts: opt(tirar ? cx : uso)}],
+  ['para', tirar ? 'Foi para qual conta' : 'Foi para qual caixinha', 'sel', {opts: opt(tirar ? uso : cx)}]];
+ const vals = {valor: tirar ? undefined : (L && L.falta) || undefined, de: tirar ? res.conta : undefined, para: tirar ? undefined : res.conta};
+ openSheet((tirar ? 'Tirei de ' : 'Guardei em ') + esc(res.n), `<p class="muted">${mlabel(k)}${L ? ` · meta ${brl(L.meta)} · guardado ${brl(L.g)}` : ''}</p>` + F.map(f => fieldHtml(f, vals[f[0]])).join(''), 'Confirmar', form => {
+  const r = readForm(form, F); if (!r.ok) return;
+  const de = S.contas.find(c => c.id === r.v.de), para = S.contas.find(c => c.id === r.v.para);
+  de.saldo = r2(de.saldo - r.v.valor); para.saldo = r2(para.saldo + r.v.valor); movConta(de, -r.v.valor); movConta(para, r.v.valor);
+  mes(k).guard.push({res: res.id, valor: tirar ? -r.v.valor : r.v.valor, de: de.id, para: para.id, em: Date.now()});
+  closeSheet(); commit(); toast(tirar ? `Tirou ${brl(r.v.valor)} de ${de.n}.` : `Guardou ${brl(r.v.valor)} em ${para.n}.`);
+ });
+}
+function desfazerGuarda(k, i) {
+ const g = mes(k).guard[i]; if (!g) return;
+ const res = S.reservas.find(r => r.id === g.res);
+ desfazer(`Desfazer este movimento${res ? ' de ' + esc(res.n) : ''}?`, `${brl(Math.abs(g.valor))} voltam para ${esc((S.contas.find(c => c.id === g.de) || {n: 'conta excluída'}).n)}.`, () => {
+  const de = S.contas.find(c => c.id === g.de), para = S.contas.find(c => c.id === g.para), v = Math.abs(g.valor);
+  if (de) {de.saldo = r2(de.saldo + v); movConta(de, v);} if (para) {para.saldo = r2(para.saldo - v); movConta(para, -v);}
+  mes(k).guard.splice(i, 1);});
+}
 function desfazer(t, msg, fn) {
  openSheet(t, `<p>${msg}</p>`, 'Desfazer', () => {fn(); closeSheet(); commit(); toast('Desfeito.');});
 }
+// Conferência: copia os saldos dos bancos e o app mostra quanto foi gasto no dia a dia (conciliação).
 function conferir() {
  if (precisaConta()) return;
  const F = [...S.contas.map(c => ['c_' + c.id, 'Saldo em ' + c.n + (c.tipo === 'guardado' ? ' (guardado)' : ''), 'money', {neg: true}]), ...S.cartoes.map(c => ['k_' + c.id, 'Fatura atual do cartão ' + c.n, 'money', {zero: true}])];
  const val = k => {const id = k.slice(2); return k[0] === 'c' ? S.contas.find(c => c.id === id).saldo : S.cartoes.find(c => c.id === id).fatura;};
- openSheet('Conferir saldos', `<p class="muted">Copie os valores dos apps dos bancos.</p>` + F.map(f => fieldHtml(f, val(f[0]))).join(''), 'Salvar saldos', form => {
+ openSheet('Conferir saldos', `<p class="muted">Copie os valores dos apps dos bancos. O ideal é uma vez por semana, no domingo.</p>` + F.map(f => fieldHtml(f, val(f[0]))).join(''), 'Conferir', form => {
   const r = readForm(form, F); if (!r.ok) return;
   for (const [k, v] of Object.entries(r.v)) {const id = k.slice(2); if (k[0] === 'c') S.contas.find(c => c.id === id).saldo = v; else S.cartoes.find(c => c.id === id).fatura = v;}
-  closeSheet(); commit(); toast('Saldos atualizados.');
+  const t = totais(), u = S.ultimaConf, agora = Date.now();
+  let html;
+  if (!u) html = `<p>Primeira conferência registrada. A partir da próxima, o app mostra quanto você gastou no dia a dia.</p>`;
+  else {
+   const gConta = r2(u.uso + (u.fluxoUso || 0) - t.uso), gCartao = r2(t.fat - (u.fat + (u.fluxoFat || 0)));
+   const dias = Math.max(1, Math.round((agora - u.em) / 864e5)), gasto = r2(Math.max(0, gConta) + Math.max(0, gCartao));
+   const c = calc();
+   html = `<p>Desde ${new Date(u.em).toLocaleDateString('pt-BR')} (${dias} ${dias === 1 ? 'dia' : 'dias'}), no dia a dia você gastou <b>${brl(gasto)}</b>:</p>
+    <p>${brl(Math.max(0, gConta))} no débito, Pix ou dinheiro<br>${brl(Math.max(0, gCartao))} no cartão</p>
+    <p>Média de <b>${brl(gasto / dias)}</b> por dia. ${c.livre >= 0 ? `Agora dá para gastar ${brl(c.porDia)} por dia até ${dd(c.P.data)}.` : `Faltam ${brl(-c.livre)} para fechar as contas.`}</p>
+    ${gConta < -0.5 ? `<div class="alert">Entrou ${brl(-gConta)} nas contas que não estava registrado. Se foi uma receita, registre em <b>Recebi</b>.</div>` : ''}
+    ${gCartao < -0.5 ? `<div class="alert">A fatura caiu ${brl(-gCartao)} além do registrado. Se você pagou o cartão, marque a fatura como paga na aba <b>Mês</b>.</div>` : ''}`;
+   S.ultimaConf.res = {gasto, dias};
+  }
+  S.ultimaConf = {em: agora, uso: t.uso, fat: t.fat, fluxoUso: 0, fluxoFat: 0, res: S.ultimaConf?.res || null};
+  if (!u) S.ultimaConf.res = null;
+  commit();
+  $('panel').innerHTML = `<button class="close" data-close aria-label="Fechar">×</button><h3>Conferência feita</h3><div class="result">${html}</div><div class="cta"><button class="btn" data-close>Fechar</button></div>`;
  });
 }
 function melhoria() {
@@ -491,80 +649,116 @@ function melhoria() {
 }
 
 // ================= TELAS =================
-const TABS = [['inicio', 'Início', 'home'], ['contas', 'Contas', 'list'], ['cartoes', 'Cartões', 'card'], ['planejados', 'Planejados', 'plan'], ['mais', 'Mais', 'more']];
-const NAMES = {inicio: 'Início', contas: 'Contas do mês', cartoes: 'Cartões', planejados: 'Planejados', mais: 'Mais'};
-const chk = (on, attr, label) => `<button class="chk ${on ? 'on' : ''}" ${attr} aria-label="${esc(label)}" aria-pressed="${on}"><i>${on ? svg('ok') : ''}</i></button>`;
+const TABS = [['inicio', 'Início', 'home'], ['mes', 'Mês', 'list'], ['cartoes', 'Cartões', 'card'], ['reservas', 'Reservas', 'pig'], ['mais', 'Mais', 'more']];
+const NAMES = {inicio: 'Início', mes: 'Mês', cartoes: 'Cartões', reservas: 'Reservas', mais: 'Mais'};
+const chk = (on, attr, label) => `<button class="chk ${on ? 'on' : ''}" ${attr} aria-label="${esc(label)}" aria-pressed="${!!on}"><i>${on ? svg('ok') : ''}</i></button>`;
+const minMes = () => S.inicio || HK(), maxMes = () => addM(HK(), 12);
+const navMes = () => `<div class="mnav"><button data-mes="-1" aria-label="Mês anterior" ${VK <= minMes() ? 'disabled' : ''}>‹</button><b>${mlabel(VK)}</b><button data-mes="1" aria-label="Próximo mês" ${VK >= maxMes() ? 'disabled' : ''}>›</button></div>
+ <div class="mstat">${VK === HK() ? '<span class="tag g">Mês atual</span>' : VK > HK() ? '<span class="tag">Previsão</span>' : '<span class="tag r">Fechado</span>'}${VK !== HK() ? ` <button class="link" data-mesgo="${HK()}">voltar para hoje</button>` : ''}</div>`;
+const quando = (dia, feito, pref) => {const hk = HK(), hd = HOJE().getDate(); if (feito || VK > hk) return pref + ' dia ' + dia; if (VK < hk) return 'era dia ' + dia; return dia < hd ? 'venceu dia ' + dia : dia === hd ? (pref === 'cai' ? 'cai hoje' : 'vence hoje') : pref + ' dia ' + dia;};
+const late = (dia, feito) => !feito && (VK < HK() || (VK === HK() && dia < HOJE().getDate()));
 
 function vInicio() {
- const c = calc();
+ const c = calc(), hk = HK();
  if (!S.contas.length) return `<section class="hero"><p>Cadastre suas contas em <b>Mais</b> para ver quanto sobra.</p></section>`;
- const salarioHoje = c.P.hojeE && c.recPend.some(r => r.garantida);
- const venc = [...c.pend.map(f => ({n: f.n, dia: f.dia, v: f.valor})), ...S.cartoes.filter(k => k.fatura > 0 && !c.fp[k.id]).map(k => ({n: 'Fatura ' + k.n, dia: k.vence, v: k.fatura}))].sort((a, b) => a.dia - b.dia).slice(0, 4);
+ const salarioHoje = c.P.hojeE;
+ const venc = [...c.L.fixas.filter(x => !x.feito && x.v > 0).map(x => ({n: x.it.n, dia: x.dia, v: x.v})), ...c.L.faturas.filter(x => !x.feito && x.v > 0).map(x => ({n: 'Fatura ' + x.it.n, dia: x.dia, v: x.v}))].sort((a, b) => a.dia - b.dia).slice(0, 4);
  const hd = c.h.getDate();
- const rows = [['Contas ainda não pagas', c.aPagar, 'r'], ['Fatura do cartão (já gasto)', c.fatura, 'o'], ['Planejados até este mês', c.plan, 'o']].filter(r => r[1] > 0);
+ const rows = [['Contas ainda não pagas', c.aPagar, 'r'], ['Fatura do cartão (já gasto)', c.fatura, 'o'], ['Planejados até este mês', c.plan, 'o'], ['Reservas a guardar este mês', c.reservar, 'g']].filter(r => r[1] > 0);
+ const u = S.ultimaConf, diasConf = u ? Math.floor((Date.now() - u.em) / 864e5) : null;
+ const prev = addM(hk, -1), mostraFech = hd <= 7 && S.inicio && prev >= S.inicio;
+ const fch = mostraFech ? fechamento(prev) : null;
+ const antes = S.inicio && hk < S.inicio;
  return `<div class="cols"><section><div class="hero">
   <div class="lab">Sobra de verdade até o pagamento</div>
   <div class="big fit ${c.livre < 0 ? 'neg' : ''}">${brl(c.livre)}</div>
   <div class="perday">${c.livre >= 0 ? `Dá para gastar <b>${brl(c.porDia)}</b> por dia até ${dd(c.P.data)} (${c.P.dias} ${c.P.dias === 1 ? 'dia' : 'dias'})` : `Faltam <b>${brl(-c.livre)}</b> para fechar as contas até ${dd(c.P.data)}`}</div>
+  ${antes ? `<div class="alert">O controle começa em ${mlabel(S.inicio)}. Até lá, a conta usa só seus saldos e a fatura do cartão.</div>` : ''}
   ${salarioHoje ? `<div class="alert">Hoje é dia de pagamento. Quando cair, toque em <b>Recebi</b>.</div>` : ''}
+  ${diasConf !== null && diasConf >= 7 ? `<div class="alert">Faz ${diasConf} dias da última conferência. Toque em <b>Conferir saldos</b>.</div>` : ''}
   <div class="split"><div class="t1">Você tem<b class="fit">${brl(c.tem)}</b></div><div class="t2">Comprometido<b class="fit">${brl(c.comp)}</b></div><div class="t3">A receber<b class="fit">${brl(c.garantir)}</b></div></div>
   ${c.possivel > 0 ? `<div class="extra">Se a renda possível entrar, sobra mais ${brl(c.possivel)}.</div>` : ''}
   ${c.guardado ? `<div class="extra">Guardado (caixinhas e poupança, fora da sobra): <b>${brl(c.guardado)}</b></div>` : ''}
+  ${u && u.res ? `<div class="extra">Última conferência (${new Date(u.em).toLocaleDateString('pt-BR')}): gastou ${brl(u.res.gasto)} em ${u.res.dias} ${u.res.dias === 1 ? 'dia' : 'dias'}.</div>` : ''}
   <div class="cta"><button class="btn" data-act="conferir">Conferir saldos</button><button class="btn alt" data-act="receber">Recebi</button></div>
- </div></section>
+ </div>
+ ${fch ? `<h2>Fechamento de ${mlabel(prev)}</h2><div class="card"><div class="item"><div class="nm">Recebido</div><span class="amt">${brl(fch.recebido)}</span></div><div class="item"><div class="nm">Pago (contas e faturas)</div><span class="amt">${brl(fch.pago)}</span></div><div class="item"><div class="nm">Guardado nas reservas</div><span class="amt">${brl(fch.guardado)}</span></div><div class="item"><div class="nm">Planejados feitos</div><span class="amt">${brl(fch.planejados)}</span></div></div><button class="add" data-mesgo="${prev}">Ver ${mlabel(prev)} completo</button>` : ''}
+ </section>
  <section><h2>O que está comprometido</h2>
  <div class="card">${rows.length ? rows.map(([n, v, k]) => `<div class="rowbar"><div class="lbl"><span>${n}</span><b>${brl(v)}</b></div><div class="bar"><i class="${k}" style="width:${Math.min(100, v / c.comp * 100)}%"></i></div></div>`).join('') : '<p class="empty">Nada comprometido. Tudo pago.</p>'}</div>
  <h2>Próximos vencimentos</h2>
  <div class="card">${venc.length ? venc.map(f => `<div class="item"><span class="dot" style="background:#e46a6a"></span><div class="nm">${esc(f.n)}<small class="${f.dia < hd ? 'late' : ''}">${f.dia < hd ? 'venceu dia ' + f.dia : f.dia === hd ? 'vence hoje' : 'vence dia ' + f.dia}</small></div><span class="amt">${brl(f.v)}</span></div>`).join('') : '<p class="empty">Nenhuma conta pendente este mês.</p>'}</div></section></div>`;
 }
-function vContas() {
- const c = calc();
- const prev = sum(S.fixas.map(f => c.pg[f.id] ? c.pg[f.id].valor : f.valor)), pago = sum(S.fixas.filter(f => c.pg[f.id]).map(f => c.pg[f.id].valor)), falta = prev - pago, pct = prev ? pago / prev * 100 : 0;
- const fixas = S.fixas.slice().sort((a, b) => a.dia - b.dia), hd = c.h.getDate();
- return `<h2>${mlabel(c.k)}</h2>
- <div class="kpi"><div>Total previsto<b class="fit">${brl(prev)}</b></div><div class="k2">Total pago<b class="fit">${brl(pago)}</b></div><div class="k3">Falta pagar<b class="fit">${brl(falta)}</b></div><div class="k2">Concluído<b>${pct.toFixed(0)}%</b><div class="bar"><i style="width:${pct}%"></i></div></div></div>
+function rowItem(kind, x, chkAttr, labelOn, labelOff, sub, extra = '') {
+ return `<div class="item">${chk(x.feito, chkAttr, (x.feito ? labelOn : labelOff) + ' ' + x.it.n)}<button class="nm itb" data-item="${kind}:${x.it.id}">${esc(kind === 'cartoes' ? 'Fatura ' + x.it.n : x.it.n)}<small class="${late(x.dia, x.feito) && x.v > 0 ? 'late' : ''}">${sub}</small></button>${extra}<span class="amt">${x.v === 0 && !x.feito ? 'não tem' : brl(x.v)}</span></div>`;
+}
+function vMes() {
+ const k = VK, L = linhas(k), hk = HK();
+ const pendF = L.fixas.filter(x => !x.feito), prev = r2(sum(L.fixas.map(x => x.v)) + sum(L.faturas.map(x => x.v))), pago = r2(sum(L.fixas.filter(x => x.feito).map(x => x.v)) + sum(L.faturas.filter(x => x.feito).map(x => x.v)));
+ let resumo;
+ if (k > hk) {const p = projecao(k); resumo = `<div class="kpi"><div class="k2">Entra (garantido)<b class="fit">${brl(p.ent)}</b></div><div class="k3">Sai (contas, reservas, planejados)<b class="fit">${brl(p.sai)}</b></div><div>Vem do mês anterior<b class="fit">${brl(p.inicio)}</b></div><div class="${p.fim < 0 ? 'k3' : 'k2'}">Sobra prevista no fim<b class="fit">${brl(p.fim)}</b></div></div><p class="muted">Faturas futuras do cartão entram quando as parcelas forem cadastradas.</p>`;}
+ else if (k < hk) {const f = fechamento(k); resumo = `<div class="kpi"><div class="k2">Recebido<b class="fit">${brl(f.recebido)}</b></div><div class="k3">Pago<b class="fit">${brl(f.pago)}</b></div><div>Guardado<b class="fit">${brl(f.guardado)}</b></div><div>Planejados feitos<b class="fit">${brl(f.planejados)}</b></div></div>`;}
+ else {const pct = prev ? pago / prev * 100 : 0; resumo = `<div class="kpi"><div>Contas e faturas<b class="fit">${brl(prev)}</b></div><div class="k2">Pago<b class="fit">${brl(pago)}</b></div><div class="k3">Falta pagar<b class="fit">${brl(prev - pago)}</b></div><div class="k2">Concluído<b>${pct.toFixed(0)}%</b><div class="bar"><i style="width:${pct}%"></i></div></div></div>`;}
+ const fx = L.fixas.map(x => rowItem('fixas', x, `data-pagar="${x.it.id}"`, 'Desfazer pagamento de', 'Pagar', x.feito ? 'paga · ' + esc(nomeFonte(x.feito.conta)) : quando(x.dia, false, 'vence'))).join('');
+ const rc = L.receitas.map(x => rowItem('receitas', x, `data-receber="${x.it.id}"`, 'Desfazer recebimento de', 'Marcar recebida', x.feito ? 'recebida · ' + esc(nomeFonte(x.feito.conta)) : quando(x.dia, false, 'cai'), `<span class="tag ${x.it.garantida ? 'g' : ''}">${x.it.garantida ? 'Garantida' : 'Possível'}</span>`)).join('');
+ const ft = L.faturas.map(x => rowItem('cartoes', {...x, v: x.feito && x.feito.inicial ? 0 : x.v}, `data-fatura="${x.it.id}"`, 'Desfazer pagamento da fatura', 'Pagar fatura', x.feito ? (x.feito.inicial ? 'já paga' : 'paga · ' + esc(nomeFonte(x.feito.conta))) : quando(x.dia, false, 'vence'))).join('');
+ const rs = L.reservas.map(r => `<div class="item"><span class="dot" style="background:#3f9a59"></span><button class="nm itb" data-item="reservas:${r.it.id}">${esc(r.it.n)}<small>guardado ${brl(r.g)} de ${brl(r.meta)}</small></button><span class="amt">${r.falta ? 'falta ' + brl(r.falta) : 'ok'}</span></div>`).join('');
+ const pl = L.planejados.map(p => `<div class="item">${chk(p.feito, `data-feito="${p.id}"`, (p.feito ? 'Desfazer ' : 'Marcar como feito ') + p.n)}<button class="nm itb" data-edit="planejados:${p.id}">${esc(p.n)}<small class="${!p.feito && k < hk ? 'late' : ''}">${p.feito ? 'feito · ' + esc(nomeFonte(p.fonte)) : k < hk ? 'atrasado' : 'estimado'}</small></button><span class="amt">${brl(p.feito ? p.real : p.valor)}</span></div>`).join('');
+ return `${navMes()}${resumo}<p class="muted">Toque no nome de um item para mudar o valor, o dia ou o nome.</p>
  <div class="cols"><section>
- <div class="band bg-r">Contas fixas</div>
- <div class="card">${fixas.length ? fixas.map(f => {const p = c.pg[f.id]; return `<div class="item">${chk(!!p, `data-pagar="${f.id}"`, (p ? 'Desfazer pagamento de ' : 'Pagar ') + f.n)}<div class="nm">${esc(f.n)}<small class="${!p && f.dia < hd ? 'late' : ''}">${p ? 'paga · ' + esc(nomeFonte(p.conta)) : (f.dia < hd ? 'venceu dia ' : 'vence dia ') + f.dia}</small></div><span class="amt">${brl(p ? p.valor : f.valor)}</span></div>`;}).join('') : '<p class="empty">Nenhuma conta fixa cadastrada.</p>'}</div>
- <button class="add" data-new="fixas">+ Nova conta fixa</button>
- ${S.cartoes.length ? `<div class="band bg-o">Faturas de cartão</div><div class="card">${S.cartoes.map(k => {const p = c.fp[k.id]; return `<div class="item">${chk(!!p, `data-fatura="${k.id}"`, (p ? 'Desfazer pagamento da fatura ' : 'Pagar fatura ') + k.n)}<div class="nm">Fatura ${esc(k.n)}<small>${p ? 'paga · ' + esc(nomeFonte(p.conta)) : 'vence dia ' + k.vence}</small></div><span class="amt">${p ? (p.inicial ? 'já paga' : brl(p.valor)) : brl(k.fatura)}</span></div>`;}).join('')}</div>` : ''}
+ <div class="band bg-g">Receitas</div><div class="card">${rc || '<p class="empty">Nenhuma receita neste mês.</p>'}</div><button class="add" data-new="receitas">+ Nova receita</button>
+ <div class="band bg-r">Contas fixas</div><div class="card">${fx || '<p class="empty">Nenhuma conta fixa neste mês.</p>'}</div><button class="add" data-new="fixas">+ Nova conta fixa</button>
+ ${ft ? `<div class="band bg-o">Faturas de cartão</div><div class="card">${ft}</div>` : ''}
  </section><section>
- <div class="band bg-g">Receitas</div>
- <div class="card">${S.receitas.length ? S.receitas.map(r => {const p = c.rc[r.id]; return `<div class="item">${chk(!!p, `data-receber="${r.id}"`, (p ? 'Desfazer recebimento de ' : 'Marcar recebida ') + r.n)}<div class="nm">${esc(r.n)}<small>${p ? 'recebida · ' + esc(nomeFonte(p.conta)) : 'dia ' + r.dia}</small></div><span class="tag ${r.garantida ? 'g' : ''}">${r.garantida ? 'Garantida' : 'Possível'}</span><span class="amt">${brl(p ? p.valor : r.valor)}</span></div>`;}).join('') : '<p class="empty">Nenhuma receita cadastrada.</p>'}</div>
- <button class="add" data-new="receitas">+ Nova receita</button></section></div>`;
+ <div class="band bg-g2">Reservas</div><div class="card">${rs || '<p class="empty">Nenhuma reserva. Crie na aba Reservas.</p>'}</div>
+ <div class="band bg-o">Planejados</div><div class="card">${pl || '<p class="empty">Nada planejado para este mês.</p>'}</div><button class="add" data-new="planejados">+ Novo planejado</button>
+ </section></div>`;
 }
 function vCartoes() {
  if (!S.cartoes.length) return `<h2>Cartões</h2><p class="empty">Nenhum cartão cadastrado.</p><button class="add" data-new="cartoes">+ Novo cartão</button>`;
  return `<div class="cols">${S.cartoes.map(c => `<section><h2>Cartão ${esc(c.n)}</h2>
- <div class="hero" style="margin-top:0"><div class="lab">Fatura atual (já gasto, ainda não pago)</div><div class="big fit" style="color:var(--o)">${brl(c.fatura)}</div><div class="perday">Fecha dia ${c.fecha} · vence dia ${c.vence}</div>
+ <div class="hero" style="margin-top:0"><div class="lab">Fatura atual (já gasto, ainda não pago)</div><div class="big fit" style="color:var(--o)">${brl(c.fatura)}</div><div class="perday">Fecha dia ${c.fecha} · vence dia ${diaDe(c, mesFatura(c))} de ${mlabel(mesFatura(c))}</div>
  <div class="cta"><button class="btn" data-act="conferir">Atualizar fatura</button><button class="btn alt" data-edit="cartoes:${c.id}">Editar cartão</button></div></div></section>`).join('')}</div>
  <button class="add" data-new="cartoes">+ Novo cartão</button>`;
 }
-function vPlan() {
- const k = mkey(HOJE()), meses = [...new Set(S.planejados.map(p => p.mes))].sort();
- return `<h2>Planejados</h2><p class="muted">Compras e pagamentos que você já sabe que vêm. Os deste mês já saem do quanto dá para gastar.</p>
- ${meses.length ? meses.map(m => `<div class="band ${m < k ? 'bg-r' : 'bg-o'}">${mlabel(m)}${m < k ? ' (atrasados)' : ''}</div><div class="card">${S.planejados.filter(p => p.mes === m).map(p => `<div class="item">${chk(p.feito, `data-feito="${p.id}"`, (p.feito ? 'Desfazer ' : 'Marcar como feito ') + p.n)}<div class="nm">${esc(p.n)}<small>${p.feito ? 'feito · ' + esc(nomeFonte(p.fonte)) : 'estimado'}</small></div><span class="amt">${brl(p.feito ? p.real : p.valor)}</span><button class="edit" data-edit="planejados:${p.id}">Editar</button></div>`).join('')}</div>`).join('') : '<p class="empty">Nenhum planejado ainda.</p>'}
- <button class="add" data-new="planejados">+ Novo planejado</button>`;
+function vReservas() {
+ const k = VK, L = linhas(k), guard = L.guard;
+ const acum = id => r2(sum(Object.values(S.meses).flatMap(m => (m.guard || []).filter(g => g.res === id).map(g => g.valor))));
+ const meta = r2(sum(L.reservas.map(r => r.meta))), g = r2(sum(L.reservas.map(r => r.g))), pct = meta ? Math.min(100, g / meta * 100) : 0;
+ const guardado = r2(sum(S.contas.filter(c => !ehUso(c)).map(c => c.saldo)));
+ return `${navMes()}
+ <div class="hero" style="margin-top:12px"><div class="lab">Guardado nas caixinhas e poupança</div><div class="big fit">${brl(guardado)}</div>
+ <div class="perday">Meta de ${mlabel(k)}: <b>${brl(meta)}</b> · guardado ${brl(g)}</div><div class="bar"><i style="width:${pct}%"></i></div>
+ <p class="muted" style="margin-bottom:0">Guardar primeiro: a meta do mês sai do quanto dá para gastar.</p></div>
+ <div class="cols">${L.reservas.map(r => `<section><h2>${esc(r.it.n)}</h2><div class="card" style="padding:14px">
+  <div class="rowbar" style="margin-top:0"><div class="lbl"><span>${mlabel(k)}: ${brl(r.g)} de ${brl(r.meta)}</span><b>${r.falta ? 'falta ' + brl(r.falta) : 'meta batida'}</b></div><div class="bar"><i style="width:${r.meta ? Math.min(100, r.g / r.meta * 100) : 100}%"></i></div></div>
+  <p class="muted">Total guardado nesta reserva: <b>${brl(acum(r.it.id))}</b>${r.it.conta ? ' · fica em ' + esc((S.contas.find(c => c.id === r.it.conta) || {n: '—'}).n) : ''}</p>
+  <div class="cta"><button class="btn" data-guardar="${r.it.id}">Guardei</button><button class="btn alt" data-tirar="${r.it.id}">Tirei</button></div>
+  <button class="link" data-item="reservas:${r.it.id}">Mudar meta ou nome</button>
+  ${guard.filter(x => x.res === r.it.id).length ? `<div style="margin-top:8px">${guard.map((x, i) => x.res !== r.it.id ? '' : `<div class="item"><div class="nm">${x.valor > 0 ? 'Guardou' : 'Tirou'}<small>${new Date(x.em).toLocaleDateString('pt-BR')}</small></div><span class="amt">${brl(Math.abs(x.valor))}</span><button class="edit" data-undog="${k}:${i}">Desfazer</button></div>`).join('')}</div>` : ''}
+ </div></section>`).join('') || '<p class="empty">Nenhuma reserva ainda. Exemplos: Emergência, Imprevistos, Viagem.</p>'}</div>
+ <button class="add" data-new="reservas">+ Nova reserva</button>`;
 }
 function vMais() {
  const it = (act, n, s) => `<div class="item"><div class="nm">${n}<small>${s}</small></div><button class="edit" ${act}>Abrir</button></div>`;
  return `<div class="cols"><section><h2>Cadastros</h2><div class="card">
-  ${it('data-list="contas"', 'Contas e carteira', esc(S.contas.map(c => c.n).join(', ') || 'nenhuma'))}
+  ${it('data-list="contas"', 'Contas, carteira e caixinhas', esc(S.contas.map(c => c.n).join(', ') || 'nenhuma'))}
   ${it('data-list="cartoes"', 'Cartões', esc(S.cartoes.map(c => c.n).join(', ') || 'nenhum'))}
-  ${it('data-list="fixas"', 'Contas fixas', S.fixas.length + ' cadastradas')}
-  ${it('data-list="receitas"', 'Receitas', S.receitas.length + ' cadastradas')}
-  ${it('data-act="diapag"', 'Dia do pagamento', 'todo dia ' + S.diaPag)}
+  ${it('data-tab="mes"', 'Contas fixas, receitas e planejados', 'na aba Mês, tocando no item')}
+  ${it('data-tab="reservas"', 'Reservas', 'na aba Reservas')}
  </div>
  <h2>Conta</h2><div class="card">
   <div class="item"><div class="nm">${esc(USER.email || 'Conta Google')}<small>${DEMO ? 'Modo demonstração: dados só neste aparelho' : 'Dados salvos na nuvem'}</small></div></div>
   ${it('data-act="backup"', 'Baixar cópia dos dados', 'arquivo para guardar')}
   <div class="item"><div class="nm">Sair</div><button class="edit" data-act="sair">Sair</button></div>
- </div></section>
+ </div>
+ <button class="btn danger wide" style="margin-top:18px" data-act="apagar">Apagar todos os dados e começar de novo</button>
+ </section>
  <section><h2>Oportunidades de melhoria</h2>
  <div class="card">${S.melhorias.length ? S.melhorias.slice().reverse().map(n => `<div class="note">${esc(n.t)}<small>${esc(n.d)} · tela ${esc(n.s)}</small></div>`).join('') : '<p class="empty">Nenhuma anotação ainda. Use o botão Melhoria no topo.</p>'}</div>
  <button class="add" data-act="copiar">Copiar todas as anotações</button></section></div>`;
 }
-const VIEWS = {inicio: vInicio, contas: vContas, cartoes: vCartoes, planejados: vPlan, mais: vMais};
+const VIEWS = {inicio: vInicio, mes: vMes, cartoes: vCartoes, reservas: vReservas, mais: vMais};
 
 function fit() {
  document.querySelectorAll('.fit').forEach(e => {e.style.fontSize = ''; let s = parseFloat(getComputedStyle(e).fontSize); while (e.scrollWidth > e.clientWidth && s > 12) {s -= 1; e.style.fontSize = s + 'px';}});
@@ -573,7 +767,8 @@ function render() {
  if (!USER) return;
  if (!S.onboard) {showOnly('ob'); renderOb(); return;}
  showOnly('app');
- $('mes').textContent = mlabel(mkey(HOJE()));
+ if (!VK || VK < minMes()) VK = HK() < minMes() ? minMes() : HK();
+ $('mes').textContent = mlabel(HK());
  $('view').innerHTML = VIEWS[tab]();
  $('tabs').innerHTML = `<span class="side">AF 01</span>` + TABS.map(([k, l, i]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}" ${tab === k ? 'aria-current="page"' : ''}>${svg(i)}${l}</button>`).join('');
  fit();
@@ -584,38 +779,45 @@ function showOnly(id) {for (const x of ['boot', 'auth', 'ob', 'app']) $(x).hidde
 // ================= PRIMEIRO ACESSO =================
 let ob = 0;
 const OB = [
- {t: 'Vamos montar o seu mês', d: 'Leva uns 5 minutos e é feito uma vez só. Tenha à mão os apps dos seus bancos.'},
- {t: 'Suas contas e carteira', kind: 'contas', min: 1},
+ {t: 'Vamos montar o seu controle', d: 'Leva uns 5 minutos e é feito uma vez só. Tenha à mão os apps dos seus bancos.'},
+ {t: 'Suas contas, carteira e caixinhas', kind: 'contas', min: 1},
  {t: 'Seus cartões de crédito', kind: 'cartoes', skip: 'Não tenho cartão'},
  {t: 'Suas contas fixas', kind: 'fixas', skip: 'Pular por enquanto'},
  {t: 'Suas receitas', kind: 'receitas', min: 1},
- {t: 'O que já aconteceu este mês?'}
+ {t: 'Suas reservas', kind: 'reservas', skip: 'Pular por enquanto'},
+ {t: 'Pronto para começar'}
 ];
 function renderOb() {
- const st = OB[ob], K = st.kind && KINDS[st.kind];
+ const st = OB[ob], K = st.kind && KINDS[st.kind], hk = HK();
+ VK = S.inicio || hk;
  let body = '';
- if (ob === 0) body = `<p class="muted">${st.d}</p><form id="obf" novalidate>${fieldHtml(['diaPag', 'Em que dia você recebe o pagamento principal?', 'day'], S.diaPag)}<p class="muted">Se cair em dia diferente, use o dia mais comum.</p><div class="cta"><button class="btn" type="submit">Começar</button></div></form>`;
+ if (ob === 0) body = `<p class="muted">${st.d}</p><form id="obf" novalidate>${fieldHtml(['inicio', 'A partir de qual mês você quer controlar?', 'sel', {opts: [[hk, mlabel(hk) + ' (este mês)'], [addM(hk, 1), mlabel(addM(hk, 1)) + ' (próximo mês)']]}], S.inicio || hk)}<p class="muted">Os saldos que você informar são os de hoje. As contas e receitas que cadastrar valem a partir desse mês.</p><div class="cta"><button class="btn" type="submit">Começar</button></div></form>`;
  else if (K) body = `<p class="muted">${K.dica}</p><div class="card">${S[st.kind].length ? S[st.kind].map(c => {const [s, a] = K.line(c); return `<div class="item"><div class="nm">${esc(c.n)}${s ? `<small>${esc(s)}</small>` : ''}</div><span class="amt">${a}</span><button class="edit" data-edit="${st.kind}:${c.id}">Editar</button></div>`;}).join('') : '<p class="empty">Nada cadastrado ainda.</p>'}</div>
   <button class="add" data-new="${st.kind}">+ Adicionar ${K.um}</button><div class="err" id="e_ob"></div>
   <div class="cta"><button class="btn alt" data-ob="-1">Voltar</button><button class="btn" data-ob="1">${!S[st.kind].length && st.skip ? st.skip : 'Continuar'}</button></div>`;
+ else if (S.inicio !== hk) body = `<p class="muted">Seu controle começa em <b>${mlabel(S.inicio)}</b>. Até lá, o Início mostra quanto sobra usando só seus saldos e a fatura do cartão.</p><form id="obf" novalidate><div class="cta"><button class="btn alt" type="button" data-ob="-1">Voltar</button><button class="btn" type="submit">Concluir</button></div></form>`;
  else {
-  const hd = HOJE().getDate();
-  body = `<p class="muted">O saldo que você informou já inclui o que entrou e saiu antes de hoje. Marque o que já aconteceu em ${mlabel(mkey(HOJE()))} para o app não contar duas vezes.</p>
+  const hd = HOJE().getDate(), cb = (n, on, nm, sub, v) => `<label class="item" style="margin:0;color:inherit"><input type="checkbox" name="${n}" ${on ? 'checked' : ''} style="width:24px;min-height:24px;flex:none"><span class="nm">${esc(nm)}<small>${sub}</small></span>${v !== undefined ? `<span class="amt">${brl(v)}</span>` : ''}</label>`;
+  body = `<p class="muted">O saldo que você informou já inclui o que entrou e saiu antes de hoje. Marque o que já aconteceu em ${mlabel(hk)} para o app não contar duas vezes.</p>
   <form id="obf" novalidate>
-  ${S.receitas.length ? `<div class="band bg-g">Receitas que já entraram</div><div class="card">${S.receitas.map(r => `<label class="item" style="margin:0;color:inherit"><input type="checkbox" name="r_${r.id}" ${r.dia <= hd ? 'checked' : ''} style="width:24px;min-height:24px;flex:none"><span class="nm">${esc(r.n)}<small>dia ${r.dia}</small></span><span class="amt">${brl(r.valor)}</span></label>`).join('')}</div>` : ''}
-  ${S.fixas.length ? `<div class="band bg-r">Contas que já foram pagas</div><div class="card">${S.fixas.map(f => `<label class="item" style="margin:0;color:inherit"><input type="checkbox" name="f_${f.id}" ${f.dia < hd ? 'checked' : ''} style="width:24px;min-height:24px;flex:none"><span class="nm">${esc(f.n)}<small>vence dia ${f.dia}</small></span><span class="amt">${brl(f.valor)}</span></label>`).join('')}</div>` : ''}
-  ${S.cartoes.length ? `<div class="band bg-o">Faturas de cartão já pagas este mês</div><div class="card">${S.cartoes.map(k => `<label class="item" style="margin:0;color:inherit"><input type="checkbox" name="k_${k.id}" ${k.vence < hd ? 'checked' : ''} style="width:24px;min-height:24px;flex:none"><span class="nm">Fatura ${esc(k.n)}<small>vence dia ${k.vence}</small></span></label>`).join('')}</div><p class="muted">A fatura atual que você informou continua contando como dinheiro já gasto.</p>` : ''}
+  ${S.receitas.length ? `<div class="band bg-g">Receitas que já entraram</div><div class="card">${S.receitas.map(r => cb('r_' + r.id, r.dia <= hd, r.n, 'dia ' + r.dia, r.valor)).join('')}</div>` : ''}
+  ${S.fixas.length ? `<div class="band bg-r">Contas que já foram pagas</div><div class="card">${S.fixas.map(f => cb('f_' + f.id, f.dia < hd, f.n, 'vence dia ' + f.dia, f.valor)).join('')}</div>` : ''}
+  ${S.cartoes.length ? `<div class="band bg-o">Faturas de cartão já pagas este mês</div><div class="card">${S.cartoes.map(k => cb('k_' + k.id, k.vence < hd, 'Fatura ' + k.n, 'vence dia ' + k.vence)).join('')}</div><p class="muted">A fatura atual que você informou continua contando como dinheiro já gasto.</p>` : ''}
   <div class="cta"><button class="btn alt" type="button" data-ob="-1">Voltar</button><button class="btn" type="submit">Concluir</button></div></form>`;
  }
  $('ob').innerHTML = `<div class="wrap"><div class="steps">${OB.map((_, i) => `<i class="${i <= ob ? 'on' : ''}"></i>`).join('')}</div><h1>${st.t}</h1>${body}</div>`;
 }
 function obSubmit(form) {
- if (ob === 0) {const r = readForm(form, [['diaPag', '', 'day']]); if (!r.ok) return; S.diaPag = r.v.diaPag; ob = 1; Store.save(); renderOb(); scrollTo(0, 0); return;}
- const k = mkey(HOJE()), M = mes(k), em = Date.now();
- S.receitas.forEach(r => {if (form.elements['r_' + r.id]?.checked) M.recebidas[r.id] = {valor: r.valor, conta: null, em, inicial: true};});
- S.fixas.forEach(f => {if (form.elements['f_' + f.id]?.checked) M.pagos[f.id] = {valor: f.valor, conta: null, em, inicial: true};});
- S.cartoes.forEach(c => {if (form.elements['k_' + c.id]?.checked) M.faturas[c.id] = {valor: 0, conta: null, em, inicial: true};});
- S.onboard = true; tab = 'inicio'; commit(); scrollTo(0, 0); toast('Pronto! Seu mês está montado.');
+ if (ob === 0) {S.inicio = form.elements.inicio.value; VK = S.inicio; for (const x of [...S.fixas, ...S.receitas, ...S.reservas]) x.desde = S.inicio; ob = 1; Store.save(); renderOb(); scrollTo(0, 0); return;}
+ const k = HK();
+ if (S.inicio === k) {
+  const M = mes(k), em = Date.now();
+  S.receitas.forEach(r => {if (form.elements['r_' + r.id]?.checked) M.recebidas[r.id] = {valor: r.valor, conta: null, em, inicial: true};});
+  S.fixas.forEach(f => {if (form.elements['f_' + f.id]?.checked) M.pagos[f.id] = {valor: f.valor, conta: null, em, inicial: true};});
+  S.cartoes.forEach(c => {if (form.elements['k_' + c.id]?.checked) M.faturas[c.id] = {valor: 0, conta: null, em, inicial: true};});
+ }
+ const t = totais(); S.ultimaConf = {em: Date.now(), uso: t.uso, fat: t.fat, fluxoUso: 0, fluxoFat: 0, res: null};
+ S.onboard = true; tab = 'inicio'; VK = ''; commit(); scrollTo(0, 0); toast('Pronto! Seu controle está montado.');
 }
 function obStep(d) {
  const st = OB[ob];
@@ -656,7 +858,7 @@ async function authSubmit(form) {
 }
 
 function startUser(u) {
- USER = u; tab = 'inicio'; let first = true;
+ USER = u; tab = 'inicio'; VK = ''; let first = true;
  Store.listen(u.uid, d => {
   S = norm(d);
   if (first) {first = false; ob = 0;}
@@ -669,7 +871,14 @@ function startUser(u) {
 document.addEventListener('click', async e => {
  const t = e.target.closest('button'); if (!t) return;
  const d = t.dataset;
- if (d.tab) {tab = d.tab; render(); scrollTo(0, 0); return;}
+ if (d.tab) {tab = d.tab; closeSheet(); render(); scrollTo(0, 0); return;}
+ if (d.mes) {const n = addM(VK, +d.mes); if (n >= minMes() && n <= maxMes()) {VK = n; render();} return;}
+ if (d.mesgo) {VK = d.mesgo; tab = 'mes'; render(); scrollTo(0, 0); return;}
+ if (d.item) {const [k, id] = d.item.split(':'); itemMes(k, id); return;}
+ if (d.guardar) {guardar(S.reservas.find(r => r.id === d.guardar), false); return;}
+ if (d.tirar) {guardar(S.reservas.find(r => r.id === d.tirar), true); return;}
+ if (d.undog) {const [k, i] = d.undog.split(':'); desfazerGuarda(k, +i); return;}
+ if (d.delmes) {if (t.dataset.sure !== '1') {t.dataset.sure = '1'; t.textContent = 'Toque de novo para excluir'; return;} const [k, id] = d.delmes.split(':'); excluirDesde(k, id); return;}
  if ('close' in d) {closeSheet(); return;}
  if (d.ob) {obStep(+d.ob); return;}
  if (d.new) {itemForm(d.new, null, OB[ob]?.kind === d.new && !S.onboard ? renderOb : null); return;}
@@ -687,7 +896,8 @@ document.addEventListener('click', async e => {
   case 'conferir': conferir(); break;
   case 'receber': receber(null); break;
   case 'melhoria': melhoria(); break;
-  case 'diapag': {const F = [['diaPag', 'Dia do pagamento principal', 'day']]; openSheet('Dia do pagamento', fieldHtml(F[0], S.diaPag), 'Salvar', form => {const r = readForm(form, F); if (!r.ok) return; S.diaPag = r.v.diaPag; closeSheet(); commit();}); break;}
+  case 'apagar': if (t.dataset.sure !== '1') {t.dataset.sure = '1'; t.textContent = 'Tem certeza? Toque de novo para apagar tudo'; break;}
+   {const mel = S.melhorias; S = blank(); S.melhorias = mel; ob = 0; VK = ''; tab = 'inicio'; Store.save(true); render(); scrollTo(0, 0); toast('Dados apagados. Vamos começar de novo.');} break;
   case 'copiar': {const txt = S.melhorias.map(n => `${n.d} (${n.s}): ${n.t}`).join('\n') || 'Sem anotações';
    try {await navigator.clipboard.writeText(txt); toast('Anotações copiadas.');} catch (x) {toast('Não foi possível copiar.');} break;}
   case 'backup': {try {const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], {type: 'application/json'})); a.download = `af01-copia-${mkey(HOJE())}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);} catch (x) {toast('Não foi possível baixar.');} break;}
