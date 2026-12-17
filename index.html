@@ -230,6 +230,7 @@ const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const mkey = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 const mlabel = k => {const [y, m] = k.split('-'); return cap(MESES[+m - 1]) + ' ' + y;};
 const HOJE = () => (DEMO && qs.get('hoje')) ? new Date(qs.get('hoje') + 'T12:00') : new Date();
+const isoD = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const dd = d => String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0');
 
 const ic = {
@@ -434,6 +435,8 @@ function fieldHtml(f, val) {
  let inp;
  if (t === 'money') inp = `<input id="${id}" name="${k}" inputmode="numeric" data-money autocomplete="off" placeholder="0,00" value="${val === undefined || val === '' ? '' : fmt(Math.abs(val))}">` +
   (o.neg ? `<label class="neg"><input type="checkbox" name="${k}_neg" ${val < 0 ? 'checked' : ''}> Saldo negativo (cheque especial)</label>` : '');
+ else if (t === 'date') inp = `<input id="${id}" name="${k}" type="date" min="${minMes()}-01" max="${isoD(HOJE())}" value="${val || isoD(HOJE())}">`;
+ else if (t === 'check') return `<label class="neg"><input type="checkbox" id="${id}" name="${k}" ${val ? 'checked' : ''}> ${esc(l)}</label>${o.ajuda ? `<p class="muted" style="margin:4px 0 0">${o.ajuda}</p>` : ''}<div class="err" id="e_${k}"></div>`;
  else if (t === 'int') inp = `<input id="${id}" name="${k}" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="${val ?? ''}">`;
  else if (t === 'day') inp = `<input id="${id}" name="${k}" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="1 a 31" value="${val ?? ''}">`;
  else if (t === 'sel') inp = `<select id="${id}" name="${k}">${o.opts.map(([v, lb]) => `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(lb)}</option>`).join('')}</select>`;
@@ -458,6 +461,8 @@ function readForm(form, fields) {
    else if (v === 0 && !o.zero && !o.neg) msg = 'Digite um valor maior que zero.';
    else {out[k] = r2(v); if (Math.abs(v) >= 100000) big = true;}
   }
+  else if (t === 'date') {const d = new Date(raw + 'T12:00'); if (!/^\d{4}-\d{2}-\d{2}$/.test(raw) || isNaN(d) || raw > isoD(HOJE()) || raw < minMes() + '-01') msg = 'Escolha uma data entre o início do controle e hoje.'; out[k] = raw;}
+  else if (t === 'check') out[k] = el.checked;
   else if (t === 'int') {const v = +raw; if (!/^\d{1,3}$/.test(raw) || v < (o.min ?? 0) || v > (o.max ?? 999)) msg = `Digite um número de ${o.min ?? 0} a ${o.max ?? 999}.`; out[k] = v;}
   else if (t === 'day') {const v = +raw; if (!/^\d{1,2}$/.test(raw) || v < 1 || v > 31) msg = 'Digite um dia de 1 a 31.'; out[k] = v;}
   else out[k] = el.value;
@@ -661,18 +666,18 @@ function pagarFatura(card) {
 function receber(r) {
  const k = r ? VK : HK(), rc = M0(k).recebidas || {};
  if (r && rc[r.id]) {const p = rc[r.id]; return desfazer(`Desfazer o recebimento de ${esc(r.n)}?`, p.conta ? `${brl(p.valor)} saem de ${esc(nomeFonte(p.conta))}.` : 'Ela volta a aparecer como não recebida.', () => {
-  const c = contaDe(p.conta); if (c) {c.saldo = r2(c.saldo - p.valor); movConta(c, -p.valor);} delete mes(k).recebidas[r.id];});}
+  const c = contaDe(p.conta); if (c && !p.passado) {c.saldo = r2(c.saldo - p.valor); movConta(c, -p.valor);} delete mes(k).recebidas[r.id];});}
  if (precisaConta()) return;
  const pend = linhas(k).receitas.filter(x => !x.feito).sort((a, b) => b.it.garantida - a.it.garantida);
- const F = [...(r ? [] : [['origem', 'De onde veio', 'sel', {opts: [...pend.map(x => [x.it.id, x.it.n]), ['outro', 'Outro recebimento']]}]]), ['valor', 'Valor recebido', 'money'], ['conta', 'Caiu em qual conta', fUso]];
+ const F = [...(r ? [] : [['origem', 'De onde veio', 'sel', {opts: [...pend.map(x => [x.it.id, x.it.n]), ['outro', 'Outro recebimento']]}]]), ['valor', 'Valor recebido', 'money'], ['conta', 'Caiu em qual conta', fUso], ['data', 'Quando', 'date'], ['passado', 'Já está no saldo (lançamento passado)', 'check', {ajuda: 'Marque para algo que aconteceu antes e já está no saldo (ou na fatura) que você informou. Fica só no histórico, sem mexer no saldo.'}]];
  const v0 = r ? valorDe(r, k) : (pend[0] && pend[0].v);
  openSheet(r ? 'Recebi: ' + esc(r.n) : 'Recebi dinheiro', F.map(x => fieldHtml(x, x[0] === 'valor' ? v0 : undefined)).join(''), 'Confirmar', form => {
   const x = readForm(form, F); if (!x.ok) return;
-  const antes = calc().livre, c = contaDe(x.v.conta), rid = r ? r.id : x.v.origem;
-  c.saldo = r2(c.saldo + x.v.valor); movConta(c, x.v.valor);
-  if (rid && rid !== 'outro') mes(k).recebidas[rid] = {valor: x.v.valor, conta: x.v.conta, em: Date.now()};
-  else mes(k).outros.push({valor: x.v.valor, conta: x.v.conta, em: Date.now()});
-  closeSheet(); commit(); toast(`Entrou ${brl(x.v.valor)} em ${c.n}. Sobra: ${brl(antes)} → ${brl(calc().livre)}.`);
+  const antes = calc().livre, c = contaDe(x.v.conta), rid = r ? r.id : x.v.origem, pas = x.v.passado, quando = new Date(x.v.data + 'T12:00'), km = r ? k : mkey(quando);
+  if (!pas) {c.saldo = r2(c.saldo + x.v.valor); movConta(c, x.v.valor);}
+  const reg = {valor: x.v.valor, conta: x.v.conta, em: quando.getTime(), ...(pas ? {passado: true} : {})};
+  if (rid && rid !== 'outro') mes(km).recebidas[rid] = reg; else mes(km).outros.push(reg);
+  closeSheet(); commit(); toast(pas ? `Guardado no histórico: ${brl(x.v.valor)} (saldo não mudou).` : `Entrou ${brl(x.v.valor)} em ${c.n}. Livre: ${brl(antes)} → ${brl(calc().livre)}.`);
  });
  const o = $('f_origem'); if (o) o.addEventListener('change', () => {const p = pend.find(x => x.it.id === o.value); if (p) $('f_valor').value = fmt(p.v);});
 }
@@ -732,7 +737,7 @@ function conferir() {
   if (!u) html = `<p>Primeira conferência registrada. A partir da próxima, o app mostra quanto você gastou no dia a dia.</p>`;
   else {
    const gConta = r2(u.uso + (u.fluxoUso || 0) - t.uso), gCartao = r2(t.fat - (u.fat + (u.fluxoFat || 0)));
-   const reg = Object.values(S.meses).flatMap(m => m.gastos || []).filter(g => g.origem === 'gastei' && g.em >= u.em);
+   const reg = Object.values(S.meses).flatMap(m => m.gastos || []).filter(g => g.origem === 'gastei' && !g.passado && (g.lanc || g.em) >= u.em);
    const regT = r2(sum(reg.map(g => g.v)));
    const dias = Math.max(1, Math.round((agora - u.em) / 864e5)), gasto = r2(Math.max(0, gConta) + Math.max(0, gCartao) + regT);
    const c = calc();
@@ -757,23 +762,23 @@ let ultGasto = {};
 function gastei() {
  if (precisaConta()) return;
  const F = [['v', 'Quanto', 'money'], ['cat', 'Categoria', 'sel', {opts: [...S.categorias.map(c => [c.id, c.n]), ['outros', 'Outros']]}],
-  ['fonte', 'Pagou com', 'fonte', {cartao: true}], ['forma', 'Como', 'sel', {opts: [['pix', 'Pix'], ['debito', 'Débito'], ['dinheiro', 'Dinheiro']]}], ['n', 'Descrição (opcional)', 'text', {opt: true, ph: 'Ex.: almoço'}]];
+  ['fonte', 'Pagou com', 'fonte', {cartao: true}], ['forma', 'Como', 'sel', {opts: [['pix', 'Pix'], ['debito', 'Débito'], ['dinheiro', 'Dinheiro']]}], ['n', 'Descrição (opcional)', 'text', {opt: true, ph: 'Ex.: almoço'}], ['data', 'Quando', 'date'], ['passado', 'Já está no saldo (lançamento passado)', 'check', {ajuda: 'Marque para algo que aconteceu antes e já está no saldo (ou na fatura) que você informou. Fica só no histórico, sem mexer no saldo.'}]];
  const ult = ultGasto;
  openSheet('Gastei', '<p class="muted">Opcional: use para o que você quer acompanhar de perto. O resto aparece na conferência de domingo.</p>' + F.map(f => fieldHtml(f, ult[f[0]])).join(''), 'Lançar', form => {
   const x = readForm(form, F); if (!x.ok) return;
-  const c = contaDe(x.v.fonte), k2 = cartaoDe(x.v.fonte), forma = k2 ? 'credito' : x.v.forma;
-  if (c) {c.saldo = r2(c.saldo - x.v.v); movConta(c, -x.v.v);} if (k2) {k2.fatura = r2(k2.fatura + x.v.v); movCartao(x.v.v);}
-  mes(HK()).gastos.push({id: newId(), v: x.v.v, cat: x.v.cat, forma, fonte: x.v.fonte, n: x.v.n, origem: 'gastei', em: Date.now()});
+  const c = contaDe(x.v.fonte), k2 = cartaoDe(x.v.fonte), forma = k2 ? 'credito' : x.v.forma, quando = new Date(x.v.data + 'T12:00');
+  if (!x.v.passado) {if (c) {c.saldo = r2(c.saldo - x.v.v); movConta(c, -x.v.v);} if (k2) {k2.fatura = r2(k2.fatura + x.v.v); movCartao(x.v.v);}}
+  mes(mkey(quando)).gastos.push({id: newId(), v: x.v.v, cat: x.v.cat, forma, fonte: x.v.fonte, n: x.v.n, origem: 'gastei', em: quando.getTime(), lanc: Date.now(), ...(x.v.passado ? {passado: true} : {})});
   ultGasto = {cat: x.v.cat, fonte: x.v.fonte, forma: x.v.forma};
-  closeSheet(); commit(); toast(`Lançado: ${brl(x.v.v)} em ${catNome(x.v.cat)}.`);
+  closeSheet(); commit(); toast(x.v.passado ? `Guardado no histórico: ${brl(x.v.v)} em ${catNome(x.v.cat)} (saldo não mudou).` : `Lançado: ${brl(x.v.v)} em ${catNome(x.v.cat)}.`);
  });
  const f = $('f_fonte'), fm = $('f_forma'), up = () => {const card = f.value.startsWith('k:'); fm.disabled = card; fm.hidden = card; fm.closest('form').querySelector('label[for=f_forma]').textContent = card ? 'Como: no crédito' : 'Como';};
  f.addEventListener('change', up); up();
 }
 function desfazerGasto(k, id) {
  const g = (M0(k).gastos || []).find(x => x.id === id); if (!g) return;
- desfazer('Desfazer este lançamento?', g.origem === 'gastei' ? `${brl(g.v)} voltam para ${esc(nomeFonte(g.fonte))}.` : 'Ele sai da divisão por categoria.', () => {
-  if (g.origem === 'gastei') {const c = contaDe(g.fonte), k2 = cartaoDe(g.fonte); if (c) {c.saldo = r2(c.saldo + g.v); movConta(c, g.v);} if (k2) {k2.fatura = r2(Math.max(0, k2.fatura - g.v)); movCartao(-g.v);}}
+ desfazer('Desfazer este lançamento?', g.passado ? 'Ele sai do histórico. O saldo não muda.' : g.origem === 'gastei' ? `${brl(g.v)} voltam para ${esc(nomeFonte(g.fonte))}.` : 'Ele sai da divisão por categoria.', () => {
+  if (g.origem === 'gastei' && !g.passado) {const c = contaDe(g.fonte), k2 = cartaoDe(g.fonte); if (c) {c.saldo = r2(c.saldo + g.v); movConta(c, g.v);} if (k2) {k2.fatura = r2(Math.max(0, k2.fatura - g.v)); movCartao(-g.v);}}
   mes(k).gastos = mes(k).gastos.filter(x => x.id !== id);});
 }
 // Divisão da semana: o gasto que não foi lançado vai para as categorias (valores aproximados). O resto fica em Outros.
@@ -915,7 +920,7 @@ function vGastos() {
  <div class="cols"><section><h2>Por categoria</h2><div class="card">${cats.length ? cats.map(([c, v]) => `<div class="rowbar"><div class="lbl"><span>${esc(catNome(c))}</span><b>${brl(v)}</b></div><div class="bar"><i class="o" style="width:${v / max * 100}%"></i></div>${dif(v, A.cat[c])}</div>`).join('') : '<p class="empty">Ainda não há gastos divididos neste mês.</p>'}</div>
  <button class="add" data-list="categorias">Editar categorias</button></section>
  <section><h2>Por forma de pagamento</h2><div class="card">${fm.length ? fm.map(([f, v]) => `<div class="item"><div class="nm">${FORMAS[f]}</div><span class="amt">${brl(v)}</span></div>`).join('') : '<p class="empty">Aparece depois da primeira conferência com divisão.</p>'}</div>
- ${lan.length ? `<h2>Lançados no Gastei</h2><div class="card">${lan.map(g => `<div class="item"><div class="nm">${esc(g.n || catNome(g.cat))}<small>${esc(catNome(g.cat))} · ${FORMAS[g.forma]} · ${new Date(g.em).toLocaleDateString('pt-BR')}</small></div><span class="amt">${brl(g.v)}</span><button class="edit" data-undogasto="${k}:${g.id}">Desfazer</button></div>`).join('')}</div>` : ''}
+ ${lan.length ? `<h2>Lançados no Gastei</h2><div class="card">${lan.map(g => `<div class="item"><div class="nm">${esc(g.n || catNome(g.cat))}<small>${esc(catNome(g.cat))} · ${FORMAS[g.forma]} · ${new Date(g.em).toLocaleDateString('pt-BR')}${g.passado ? ' · já estava no saldo' : ''}</small></div><span class="amt">${brl(g.v)}</span><button class="edit" data-undogasto="${k}:${g.id}">Desfazer</button></div>`).join('')}</div>` : ''}
  </section></div>`;
 }
 function vMes() {
