@@ -384,7 +384,7 @@ function eventos(ate) {
   L.fixas.filter(x => !x.feito && x.v > 0).forEach(x => add('fix', x.it.n, -x.v, dataEm(k, x.dia)));
   L.faturas.filter(x => !x.feito && x.v > 0).forEach(x => add('fat', 'Fatura ' + x.it.n, -x.v, dataEm(k, x.dia)));
   L.reservas.filter(r => r.falta > 0).forEach(r => add('res', r.it.n, -r.falta, base));
-  S.planejados.filter(p => !p.feito && (p.mes === k || (k === hk && p.mes < hk))).forEach(p => add('pla', p.n, -p.valor, base));
+  S.planejados.filter(p => !p.feito && (p.mes === k || (k === hk && p.mes < hk))).forEach(p => p.sentido === 'entrada' ? add('ple', p.n, p.valor, base) : add('pla', p.n, -p.valor, base));
  }
  return ev;
 }
@@ -395,7 +395,7 @@ function calc() {
  const {uso: tem, fat: faturaTotal} = totais(), guardado = r2(sum(S.contas.filter(c => !ehUso(c)).map(c => c.saldo)));
  const ev = eventos(addM(P2.k, 1)), antes = ev.filter(e => e.d < P.data), prox = ev.filter(e => e.d >= P.data && e.d < P2.data);
  const soma = (arr, t) => r2(-sum(arr.filter(e => e.t === t).map(e => e.v)));
- const aPagar = soma(antes, 'fix'), fatura = soma(antes, 'fat'), plan = soma(antes, 'pla'), reservar = soma(antes, 'res'), garantir = r2(sum(antes.filter(e => e.t === 'rec').map(e => e.v)));
+ const aPagar = soma(antes, 'fix'), fatura = soma(antes, 'fat'), plan = soma(antes, 'pla'), reservar = soma(antes, 'res'), garantir = r2(sum(antes.filter(e => e.v > 0).map(e => e.v)));
  const possivel = r2(sum(L.receitas.filter(x => !x.feito && !x.it.garantida).map(x => x.v)));
  const comp = r2(aPagar + fatura + plan + reservar), livre = r2(tem + garantir - comp);
  const px = {entra: r2(sum(prox.filter(e => e.v > 0).map(e => e.v))), itens: prox.filter(e => e.v < 0).sort((a, b) => a.d - b.d), sobra: r2(sum(prox.map(e => e.v)))};
@@ -423,8 +423,9 @@ const projecao = j => projecoes(j)[j];
 // Fechamento de um mês que já passou (ou do mês atual até agora).
 function fechamento(k) {
  const M = M0(k), v = o => sum(Object.values(o || {}).map(x => x.valor));
- return {recebido: r2(v(M.recebidas) + sum((M.outros || []).map(x => x.valor))), pago: r2(v(M.pagos) + v(M.faturas)),
-  guardado: r2(sum((M.guard || []).map(x => x.valor))), planejados: r2(sum(S.planejados.filter(p => p.mes === k && p.feito).map(p => p.real)))};
+ return {recebido: r2(v(M.recebidas) + sum((M.outros || []).map(x => x.valor)) + sum(S.planejados.filter(p => p.mes === k && p.feito && p.sentido === 'entrada').map(p => p.real))), pago: r2(v(M.pagos) + v(M.faturas)),
+  guardado: r2(sum((M.guard || []).map(x => x.valor))), planejados: r2(sum(S.planejados.filter(p => p.mes === k && p.feito && p.sentido !== 'entrada').map(p => p.real))),
+  entradasPlan: r2(sum(S.planejados.filter(p => p.mes === k && p.feito && p.sentido === 'entrada').map(p => p.real)))};
 }
 
 // ================= FORMULÁRIOS =================
@@ -516,28 +517,47 @@ const KINDS = {
  cartoes: {t: 'Cartões de crédito', um: 'cartão', f: [['n', 'Nome', 'text', {ph: 'Ex.: Nubank'}], ['fecha', 'Dia que a fatura fecha', 'day'], ['vence', 'Dia que a fatura costuma vencer', 'day'], ['fatura', 'Fatura atual (o que já gastou e não pagou)', 'money', {zero: true}]],
   line: c => [`fecha dia ${c.fecha} · vence dia ${c.vence}`, brl(c.fatura)], dica: 'A fatura atual está no app do banco. Ela conta como dinheiro já gasto.'},
  fixas: {t: 'Contas fixas', um: 'conta fixa', f: [['n', 'Nome', 'text', {ph: 'Ex.: Academia'}], ['valor', 'Valor de costume', 'money'], ['dia', 'Dia de costume do vencimento', 'day']],
-  line: c => [`vence dia ${c.dia}`, brl(c.valor)], dica: 'Contas que se repetem todo mês. Se em algum mês o valor ou o dia mudar, você ajusta só aquele mês na aba Mês. A fatura do cartão não entra aqui.'},
+  line: c => [`vence dia ${c.dia}` + (c.parc ? ` · ${c.parc.total} parcelas, termina em ${mlabel(addM(c.parc.primeira, c.parc.total - 1))}` : ''), brl(c.valor)], dica: 'Contas que se repetem todo mês. Empréstimo ou financiamento: informe as parcelas e ele termina sozinho. Se em algum mês o valor ou o dia mudar, você ajusta só aquele mês na aba Mês. A fatura do cartão não entra aqui.'},
  receitas: {t: 'Receitas', um: 'receita', f: [['n', 'Nome', 'text', {ph: 'Ex.: Salário'}], ['valor', 'Valor de costume', 'money'], ['dia', 'Dia de costume', 'day'], ['garantida', 'Tipo', 'sel', {opts: [['1', 'Garantida (sempre entra)'], ['0', 'Possível (pode não entrar)']]}]],
   line: c => [`dia ${c.dia} · ${c.garantida ? 'garantida' : 'possível'}`, brl(c.valor)], dica: 'Só as garantidas entram na conta do quanto sobra. Se o dia ou o valor mudar em algum mês, ajuste na aba Mês.'},
  reservas: {t: 'Reservas', um: 'reserva', f: [['n', 'Nome da reserva', 'text', {ph: 'Ex.: Emergência, Viagem, Imprevistos'}], ['valor', 'Quanto guardar por mês', 'money', {zero: true}], ['conta', 'Fica em qual caixinha', 'caixinha']],
   line: c => ['por mês', brl(c.valor)], dica: 'Guardar primeiro: a meta do mês sai do quanto dá para gastar. Quando você guarda, o dinheiro vai da conta para a caixinha.'},
  categorias: {t: 'Categorias de gasto', um: 'categoria', f: [['n', 'Nome', 'text', {ph: 'Ex.: Farmácia'}]], line: () => ['', ''], dica: 'As categorias aparecem no Gastei e na divisão da semana. O que não tiver categoria vai para Outros.'},
- planejados: {t: 'Planejados', um: 'planejado', f: [['n', 'O que é', 'text', {ph: 'Ex.: Presente de Natal'}], ['valor', 'Valor estimado', 'money'], ['mes', 'Mês', 'month']],
-  line: c => [mlabel(c.mes), brl(c.valor)], dica: 'Compras e pagamentos que você já sabe que vêm.'}
+ planejados: {t: 'Planejados', um: 'planejado', f: [['n', 'O que é', 'text', {ph: 'Ex.: Presente de Natal, venda da bicicleta'}], ['sentido', 'É entrada ou saída?', 'sel', {opts: [['saida', 'Saída (vou gastar ou pagar)'], ['entrada', 'Entrada (vou receber ou vender)']]}], ['valor', 'Valor estimado', 'money'], ['mes', 'Mês', 'month']],
+  line: c => [mlabel(c.mes) + (c.sentido === 'entrada' ? ' · entrada' : ''), (c.sentido === 'entrada' ? '+ ' : '') + brl(c.valor)], dica: 'Compras e pagamentos que você já sabe que vêm, ou dinheiro que vai entrar uma vez (uma venda, um dinheiro que vão te devolver).'}
 };
 const caixinhaOpts = () => [...S.contas.filter(c => !ehUso(c)).map(c => [c.id, c.n]), ['novo', 'Criar caixinha nova para esta reserva'], ['', 'Ainda não sei']];
 // Cadastro geral (cria item novo ou edita o cadastro). Itens novos de mês começam no mês que está aberto.
+// Parcelas de uma conta fixa (empréstimo, financiamento): qual parcela vence no mês k e quando termina.
+function parcInfo(f, k) {if (!f.parc) return null; const i = mesesEntre(f.parc.primeira, k) + 1, n = f.parc.total; return {i, n, fim: addM(f.parc.primeira, n - 1), faltam: Math.max(0, n - i + 1)};}
+const parcCampos = mk => [['parcTotal', 'Tem parcelas? Quantas no total (0 se não tem fim)', 'int', {min: 0, max: 420}], ['parcAtual', `Qual parcela vence em ${mlabel(mk)}?`, 'int', {min: 0, max: 420}]];
+function aplicaParc(it, v, mk) {
+ if (v.parcTotal > 0) {if (v.parcAtual < 1 || v.parcAtual > v.parcTotal) {$('e_parcAtual').textContent = `Digite de 1 a ${v.parcTotal}.`; return false;}
+  const primeira = addM(mk, 1 - v.parcAtual); it.parc = {total: v.parcTotal, primeira}; it.ate = addM(primeira, v.parcTotal - 1);}
+ else if (it.parc) {delete it.parc; delete it.ate;}
+ delete it.parcTotal; delete it.parcAtual; return true;
+}
+function parcForm(id) {
+ const f = S.fixas.find(x => x.id === id), mk = VK, pi = parcInfo(f, mk), F = parcCampos(mk);
+ openSheet('Parcelas · ' + esc(f.n), `<p class="muted">Para empréstimos e financiamentos. Na última parcela, a conta sai sozinha dos meses seguintes.</p>` + F.map(x => fieldHtml(x, x[0] === 'parcTotal' ? (f.parc ? f.parc.total : 0) : (pi ? Math.max(1, Math.min(pi.n, pi.i)) : 1))).join(''), 'Salvar', form => {
+  const r = readForm(form, F); if (!r.ok) return; if (!aplicaParc(f, r.v, mk)) return;
+  closeSheet(); commit(); toast(f.parc ? `Termina em ${mlabel(f.ate)}.` : 'Sem parcelas: a conta se repete todo mês.');
+ });
+}
 function itemForm(kind, id, after) {
- const K = KINDS[kind], it = S[kind].find(x => x.id === id);
- const vals = it ? {...it, garantida: it.garantida ? '1' : '0', tipo: it.tipo || 'uso'} : {mes: VK || HK(), garantida: '1', tipo: 'uso', conta: (S.contas.find(c => !ehUso(c)) || {}).id || 'novo'};
+ const K0 = KINDS[kind], it = S[kind].find(x => x.id === id), mk0 = it ? (VK || S.inicio || HK()) : (S.onboard ? VK : S.inicio);
+ const K = kind === 'fixas' ? {...K0, f: [...K0.f, ...parcCampos(mk0)]} : K0;
+ const vals = it ? {...it, garantida: it.garantida ? '1' : '0', tipo: it.tipo || 'uso', sentido: it.sentido || 'saida', parcTotal: it.parc ? it.parc.total : 0, parcAtual: it.parc ? Math.max(1, Math.min(it.parc.total, mesesEntre(it.parc.primeira, mk0) + 1)) : 1} : {mes: VK || HK(), garantida: '1', tipo: 'uso', sentido: 'saida', parcTotal: 0, parcAtual: 1, conta: (S.contas.find(c => !ehUso(c)) || {}).id || 'novo'};
  const before = totais();
  openSheet(it ? 'Editar ' + K.um : 'Novo: ' + K.um, `<p class="muted">${K.dica}</p>` + K.f.map(f => fieldHtml(f, vals[f[0]])).join('') +
   (it ? `<button type="button" class="btn danger wide" style="margin-top:22px" data-del="${kind}:${id}">Excluir</button>` : ''), 'Salvar', form => {
   const r = readForm(form, K.f); if (!r.ok) return;
   const v = r.v; if (kind === 'receitas') v.garantida = v.garantida === '1';
   if (kind === 'reservas' && v.conta === 'novo') {const c = {id: newId(), n: 'Caixinha ' + v.n, tipo: 'guardado', saldo: 0}; S.contas.push(c); v.conta = c.id;}
+  let alvo = it;
   if (it) Object.assign(it, v);
-  else S[kind].push({id: newId(), ...v, ...(kind === 'planejados' ? {feito: false} : {}), ...(['fixas', 'receitas', 'reservas'].includes(kind) ? {desde: S.onboard ? VK : S.inicio} : {})});
+  else {alvo = {id: newId(), ...v, ...(kind === 'planejados' ? {feito: false} : {}), ...(['fixas', 'receitas', 'reservas'].includes(kind) ? {desde: S.onboard ? VK : S.inicio} : {})}; S[kind].push(alvo);}
+  if (kind === 'fixas' && !aplicaParc(alvo, v, mk0)) {if (!it) S.fixas.pop(); return;}
   // Mudar saldo ou fatura pelo cadastro não é gasto: ajusta a base da conferência.
   const after2 = totais(); if (S.ultimaConf) {S.ultimaConf.uso = r2(S.ultimaConf.uso + after2.uso - before.uso); S.ultimaConf.fat = r2(S.ultimaConf.fat + after2.fat - before.fat);}
   closeSheet(); commit(); toast(it ? 'Alterado.' : 'Salvo.'); after && after();
@@ -595,6 +615,7 @@ function itemMes(kind, id) {
  const before = totais();
  openSheet(esc(nome), `<p class="muted">Use 0 se não tiver em ${mlabel(k)}. O nome e o tipo valem para todos os meses.</p>` + F.map(f => fieldHtml(f, vals[f[0]])).join('') +
   (kind === 'cartoes' ? `<button type="button" class="link" data-edit="cartoes:${id}">Editar o cartão (nome, fechamento)</button>` :
+   (kind === 'fixas' ? (() => {const pi = parcInfo(it, k); return `<p class="muted" style="margin-top:14px">${pi ? `Parcela ${pi.i} de ${pi.n} · ${pi.faltam > 0 ? `faltam ${pi.faltam} (≈ ${brl(pi.faltam * valorDe(it, k))}) · termina em ${mlabel(pi.fim)}` : 'quitada'}` : 'Sem parcelas: se repete todo mês.'}</p><button type="button" class="link" data-parc="${id}">${pi ? 'Mudar parcelas' : 'É um empréstimo ou financiamento? Informar parcelas'}</button>`;})() : '') +
    `<button type="button" class="btn danger wide" style="margin-top:22px" data-delmes="${kind}:${id}">Excluir a partir de ${mlabel(k)}</button>`),
   [[`Só em ${mlabel(k)}`, 'mes'], ['Neste e nos próximos', 'prox', 'alt']], (form, scope) => {
   const r = readForm(form, F); if (!r.ok) return;
@@ -682,6 +703,16 @@ function receber(r) {
  const o = $('f_origem'); if (o) o.addEventListener('change', () => {const p = pend.find(x => x.it.id === o.value); if (p) $('f_valor').value = fmt(p.v);});
 }
 function feitoPlan(p) {
+ if (p.sentido === 'entrada') {
+  if (p.feito) return desfazer(`Desfazer “${esc(p.n)}”?`, `${brl(p.real)} saem de ${esc(nomeFonte(p.fonte))}.`, () => {const c = contaDe(p.fonte); if (c) {c.saldo = r2(c.saldo - p.real); movConta(c, -p.real);} p.feito = false; delete p.real; delete p.fonte;});
+  if (precisaConta()) return;
+  const F = [['real', 'Quanto entrou', 'money'], ['fonte', 'Caiu em qual conta', 'fonte']];
+  return openSheet(esc(p.n), F.map(x => fieldHtml(x, x[0] === 'real' ? p.valor : undefined)).join('') + `<button type="button" class="link" data-edit="planejados:${p.id}">Editar ou excluir este planejado</button>`, 'Confirmar', form => {
+   const r = readForm(form, F); if (!r.ok) return; const c = contaDe(r.v.fonte);
+   c.saldo = r2(c.saldo + r.v.real); movConta(c, r.v.real); Object.assign(p, {feito: true, real: r.v.real, fonte: r.v.fonte});
+   closeSheet(); commit(); toast(`Entrou ${brl(r.v.real)} em ${c.n}.`);
+  });
+ }
  if (p.feito) return desfazer(`Desfazer “${esc(p.n)}”?`, `${brl(p.real)} voltam para ${esc(nomeFonte(p.fonte))}.`, () => {
   const c = contaDe(p.fonte), kk = cartaoDe(p.fonte); if (c) {c.saldo = r2(c.saldo + p.real); movConta(c, p.real);} if (kk) {kk.fatura = r2(Math.max(0, kk.fatura - p.real)); movCartao(-p.real);} p.feito = false; delete p.real; delete p.fonte;});
  if (precisaConta()) return;
@@ -882,8 +913,9 @@ function colPan(k) {
  const fix = r2(sum(L.fixas.map(x => x.v)));
  const fat = r2(sum(L.faturas.filter(x => !(x.feito && x.feito.inicial)).map(x => x.v)));
  const res = k < hk ? f.guardado : r2(sum(L.reservas.map(r => Math.max(r.meta, r.g))));
- const pla = r2(sum(L.planejados.map(p => p.feito ? p.real : p.valor)));
- return {rec, fix, fat, res, pla, resultado: r2(rec - fix - fat - res - pla)};
+ const pla = r2(sum(L.planejados.filter(p => p.sentido !== 'entrada').map(p => p.feito ? p.real : p.valor)));
+ const ple = k < hk ? 0 : r2(sum(L.planejados.filter(p => p.sentido === 'entrada').map(p => p.feito ? p.real : p.valor)));
+ return {rec: r2(rec + ple), fix, fat, res, pla, resultado: r2(rec + ple - fix - fat - res - pla)};
 }
 function vPanorama() {
  const hk = HK(), ini = (() => {let a = addM(hk, -3); return a < minMes() ? minMes() : a;})(), fim = addM(hk < minMes() ? minMes() : hk, 11), P = projecoes(fim), c = calc();
@@ -937,11 +969,11 @@ function vMes1() {
  <div class="alert" style="background:var(--card)">${p.res > 0 ? `O mês deixa <b>${brl(p.res)}</b> para o dia a dia: <b>${brl(p.porDia)} por dia</b> em ${dias} dias.` : `As contas do mês passam do que entra em <b>${brl(-p.res)}</b>. Não sobra nada para o dia a dia sem usar o que vem de antes.`}${rit ? `<br>No seu ritmo real (${brl(rit)} por dia ≈ ${brl(rit * dias)} no mês), ${p.res - rit * dias >= 0 ? `sobram ${brl(p.res - rit * dias)}` : `<b style="color:var(--r)">faltam ${brl(rit * dias - p.res)}</b>`}.` : '<br><small class="muted">Depois de algumas conferências de domingo, o app compara com o seu ritmo real.</small>'}</div>${S.cartoes.length && !p.fat ? '<p class="muted">Nenhuma fatura prevista para este mês. Informe as próximas faturas na aba Cartões.</p>' : ''}`;}
  else if (k < hk) resumo = fechHtml(k);
  else {const pct = prev ? pago / prev * 100 : 0; resumo = `<div class="kpi"><div>Contas e faturas<b class="fit">${brl(prev)}</b></div><div class="k2">Pago<b class="fit">${brl(pago)}</b></div><div class="k3">Falta pagar<b class="fit">${brl(prev - pago)}</b></div><div class="k2">Concluído<b>${pct.toFixed(0)}%</b><div class="bar"><i style="width:${pct}%"></i></div></div></div>`;}
- const fx = L.fixas.map(x => rowItem('fixas', x, `data-pagar="${x.it.id}"`, 'Desfazer pagamento de', 'Pagar', x.feito ? 'paga · ' + esc(nomeFonte(x.feito.conta)) : quando(x.dia, false, 'vence'))).join('');
+ const fx = L.fixas.map(x => {const pi = parcInfo(x.it, k), pre = pi ? `parcela ${pi.i}/${pi.n} · ` : ''; return rowItem('fixas', x, `data-pagar="${x.it.id}"`, 'Desfazer pagamento de', 'Pagar', pre + (x.feito ? 'paga · ' + esc(nomeFonte(x.feito.conta)) : quando(x.dia, false, 'vence')));}).join('');
  const rc = L.receitas.map(x => rowItem('receitas', x, `data-receber="${x.it.id}"`, 'Desfazer recebimento de', 'Marcar recebida', x.feito ? 'recebida · ' + esc(nomeFonte(x.feito.conta)) : quando(x.dia, false, 'cai'), `<span class="tag ${x.it.garantida ? 'g' : ''}">${x.it.garantida ? 'Garantida' : 'Possível'}</span>`)).join('');
  const ft = L.faturas.map(x => rowItem('cartoes', {...x, v: x.feito && x.feito.inicial ? 0 : x.v}, `data-fatura="${x.it.id}"`, 'Desfazer pagamento da fatura', 'Pagar fatura', x.feito ? (x.feito.inicial ? 'já paga' : 'paga · ' + esc(nomeFonte(x.feito.conta))) : x.prev ? `prevista · ${x.fonte === 'banco' ? 'valor do banco' : 'parcelas'} · vence dia ${x.dia}` : quando(x.dia, false, 'vence'))).join('');
  const rs = L.reservas.map(r => `<div class="item"><span class="dot" style="background:#3f9a59"></span><button class="nm itb" data-item="reservas:${r.it.id}">${esc(r.it.n)}<small>guardado ${brl(r.g)} de ${brl(r.meta)}</small></button><span class="amt">${r.falta ? 'falta ' + brl(r.falta) : 'ok'}</span></div>`).join('');
- const pl = L.planejados.map(p => `<div class="item">${chk(p.feito, `data-feito="${p.id}"`, (p.feito ? 'Desfazer ' : 'Marcar como feito ') + p.n)}<button class="nm itb" data-edit="planejados:${p.id}">${esc(p.n)}<small class="${!p.feito && k < hk ? 'late' : ''}">${p.feito ? 'feito · ' + esc(nomeFonte(p.fonte)) : k < hk ? 'atrasado' : 'estimado'}</small></button><span class="amt">${brl(p.feito ? p.real : p.valor)}</span></div>`).join('');
+ const pl = L.planejados.map(p => `<div class="item">${chk(p.feito, `data-feito="${p.id}"`, (p.feito ? 'Desfazer ' : 'Marcar como feito ') + p.n)}<button class="nm itb" data-edit="planejados:${p.id}">${esc(p.n)}<small class="${!p.feito && k < hk ? 'late' : ''}">${p.sentido === 'entrada' ? (p.feito ? 'entrou · ' + esc(nomeFonte(p.fonte)) : k < hk ? 'entrada atrasada' : 'entrada prevista') : p.feito ? 'feito · ' + esc(nomeFonte(p.fonte)) : k < hk ? 'atrasado' : 'saída prevista'}</small></button><span class="amt" style="${p.sentido === 'entrada' ? 'color:var(--g)' : ''}">${p.sentido === 'entrada' ? '+ ' : '− '}${brl(p.feito ? p.real : p.valor)}</span></div>`).join('');
  return `${navMes()}${resumo}<p class="muted">Toque no nome de um item para mudar o valor, o dia ou o nome.</p>
  <div class="cols"><section>
  <div class="band bg-g">Receitas</div><div class="card">${rc || '<p class="empty">Nenhuma receita neste mês.</p>'}</div><button class="add" data-new="receitas">+ Nova receita</button>
@@ -1134,6 +1166,7 @@ document.addEventListener('click', async e => {
  if (d.mes) {const n = addM(VK, +d.mes); if (n >= minMes() && n <= maxMes()) {VK = n; render();} return;}
  if (d.mesgo) {VK = d.mesgo; tab = 'mes'; modoMes = 'mes'; closeSheet(); render(); scrollTo(0, 0); return;}
  if (d.modo) {modoMes = d.modo; render(); return;}
+ if (d.parc) {parcForm(d.parc); return;}
  if (d.undogasto) {const [k, id] = d.undogasto.split(':'); desfazerGasto(k, id); return;}
  if (d.inicio) {S.inicio = d.inicio; VK = S.inicio; for (const x of [...S.fixas, ...S.receitas, ...S.reservas]) x.desde = S.inicio; ob = 1; Store.save(); renderOb(); scrollTo(0, 0); return;}
  if ('panorama' in d) {tab = 'mes'; modoMes = 'pan'; render(); scrollTo(0, 0); return;}
